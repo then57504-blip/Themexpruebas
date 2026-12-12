@@ -11,8 +11,13 @@ export class MenuScene extends Phaser.Scene {
       color: "#ffffff"
     }).setOrigin(0.5);
 
-    const button = this.add.rectangle(400, 250, 260, 90, 0xb77935)
-      .setInteractive({ useHandCursor: true });
+    const button = this.add.rectangle(
+      400,
+      250,
+      260,
+      90,
+      0xb77935
+    ).setInteractive({ useHandCursor: true });
 
     this.add.text(400, 250, "DESIERTO", {
       fontSize: "25px",
@@ -38,10 +43,21 @@ export class LoadingScene extends Phaser.Scene {
       color: "#ffffff"
     }).setOrigin(0.5);
 
-    this.add.rectangle(400, 260, 420, 36, 0x000000)
-      .setStrokeStyle(3, 0xffffff);
+    this.add.rectangle(
+      400,
+      260,
+      420,
+      36,
+      0x000000
+    ).setStrokeStyle(3, 0xffffff);
 
-    const bar = this.add.rectangle(190, 260, 0, 30, 0xffffff);
+    const bar = this.add.rectangle(
+      190,
+      260,
+      0,
+      30,
+      0xffffff
+    );
 
     this.tweens.add({
       targets: bar,
@@ -53,4 +69,4 @@ export class LoadingScene extends Phaser.Scene {
       }
     });
   }
-      }
+}
