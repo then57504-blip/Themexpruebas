@@ -10,6 +10,8 @@ export class DesertScene extends Phaser.Scene {
     const worldHeight = 450;
     const groundY = 405;
 
+    this.platforms = [];
+
     this.cameras.main.setBackgroundColor("#d69d57");
 
     this.physics.world.setBounds(0, 0, worldWidth, worldHeight);
@@ -27,7 +29,7 @@ export class DesertScene extends Phaser.Scene {
       Phaser.Input.Keyboard.KeyCodes.ESC
     );
 
-    // ZONA 1: Entrada — cielo y dunas
+    // ZONA 1: Entrada
     this.createSky(0, 800);
     this.createDuneZone(0, 800, "ENTRADA");
 
@@ -68,18 +70,11 @@ export class DesertScene extends Phaser.Scene {
 
     this.physics.add.existing(groundTop, true);
 
-    // Plataforma inicial
     this.createPlatform(660, 300, 160);
-
-    // Plataforma del cañón
     this.createPlatform(1780, 280, 150);
     this.createPlatform(1950, 220, 120);
-
-    // Plataforma de las ruinas
     this.createPlatform(2550, 300, 140);
     this.createPlatform(2740, 240, 130);
-
-    // Plataforma final
     this.createPlatform(3320, 290, 160);
 
     // Personaje temporal
@@ -127,13 +122,12 @@ export class DesertScene extends Phaser.Scene {
     );
     sky.fillRect(startX, 0, zoneWidth, 358);
 
-    // Sol fijo en cada zona
     const sunX = startX + zoneWidth * 0.78;
+
     this.add.circle(sunX, 90, 55, 0xffd69a, 0.18);
     this.add.circle(sunX, 90, 38, 0xffd178, 0.35);
     this.add.circle(sunX, 90, 26, 0xfff0bd);
 
-    // Montañas lejanas
     const mountains = this.add.graphics();
     mountains.fillStyle(0x967157, 1);
 
@@ -178,7 +172,7 @@ export class DesertScene extends Phaser.Scene {
 
     canyon.fillStyle(0xbc7648, 1);
     canyon.beginPath();
-    canyon.moveTo(startX + 0, 358);
+    canyon.moveTo(startX, 358);
     canyon.lineTo(startX + 150, 230);
     canyon.lineTo(startX + 260, 358);
     canyon.closePath();
@@ -234,10 +228,6 @@ export class DesertScene extends Phaser.Scene {
   }
 
   createPlatform(x, y, width) {
-    if (!this.platforms) {
-      this.platforms = [];
-    }
-
     const platform = this.add.rectangle(
       x,
       y,
@@ -292,4 +282,4 @@ export class DesertScene extends Phaser.Scene {
       this.scene.start("MenuScene");
     }
   }
-      }
+                   }
