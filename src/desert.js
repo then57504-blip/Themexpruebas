@@ -6,7 +6,7 @@ export class DesertScene extends Phaser.Scene {
   }
 
   create() {
-    const worldWidth = 3600;
+    const worldWidth = 6000;
     const worldHeight = 450;
     const groundY = 405;
 
@@ -16,6 +16,21 @@ export class DesertScene extends Phaser.Scene {
 
     this.physics.world.setBounds(0, 0, worldWidth, worldHeight);
     this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
+
+    // Sol fijo
+    const sunX = this.scale.width * 0.78;
+
+    this.add.circle(sunX, 90, 55, 0xffd69a, 0.18)
+      .setScrollFactor(0)
+      .setDepth(10);
+
+    this.add.circle(sunX, 90, 38, 0xffd178, 0.35)
+      .setScrollFactor(0)
+      .setDepth(11);
+
+    this.add.circle(sunX, 90, 26, 0xfff0bd)
+      .setScrollFactor(0)
+      .setDepth(12);
 
     // Controles
     this.touchControls = new TouchControls(this);
@@ -29,27 +44,23 @@ export class DesertScene extends Phaser.Scene {
       Phaser.Input.Keyboard.KeyCodes.ESC
     );
 
-    // ZONA 1: Entrada
-    this.createSky(0, 800);
-    this.createDuneZone(0, 800, "ENTRADA");
+    // Zonas separadas
+    this.createSky(0, 1200);
+    this.createDuneZone(0, 1200, "ENTRADA");
 
-    // ZONA 2: Dunas abiertas
-    this.createSky(800, 800);
-    this.createDuneZone(800, 800, "DUNAS ABIERTAS");
+    this.createSky(1200, 1400);
+    this.createDuneZone(1200, 1400, "DUNAS ABIERTAS");
 
-    // ZONA 3: Cañón
-    this.createSky(1600, 800);
-    this.createCanyonZone(1600, 800);
+    this.createSky(2600, 1200);
+    this.createCanyonZone(2600, 1200);
 
-    // ZONA 4: Ruinas
-    this.createSky(2400, 800);
-    this.createRuinsZone(2400, 800);
+    this.createSky(3800, 1400);
+    this.createRuinsZone(3800, 1400);
 
-    // ZONA 5: Zona final
-    this.createSky(3200, 400);
-    this.createFinalZone(3200, 400);
+    this.createSky(5200, 800);
+    this.createFinalZone(5200, 800);
 
-    // Suelo largo
+    // Suelo
     const ground = this.add.rectangle(
       worldWidth / 2,
       groundY,
@@ -70,14 +81,26 @@ export class DesertScene extends Phaser.Scene {
 
     this.physics.add.existing(groundTop, true);
 
-    this.createPlatform(660, 300, 160);
-    this.createPlatform(1780, 280, 150);
-    this.createPlatform(1950, 220, 120);
-    this.createPlatform(2550, 300, 140);
-    this.createPlatform(2740, 240, 130);
-    this.createPlatform(3320, 290, 160);
+    // Plataformas
+    this.createPlatform(820, 300, 220);
+    this.createPlatform(1060, 235, 150);
 
-    // Personaje temporal
+    this.createPlatform(1450, 300, 180);
+    this.createPlatform(1700, 230, 180);
+    this.createPlatform(2050, 180, 140);
+
+    this.createPlatform(2780, 300, 180);
+    this.createPlatform(3000, 240, 150);
+    this.createPlatform(3350, 180, 160);
+
+    this.createPlatform(3950, 300, 180);
+    this.createPlatform(4220, 250, 140);
+    this.createPlatform(4580, 190, 180);
+
+    this.createPlatform(5350, 290, 180);
+    this.createPlatform(5570, 230, 150);
+
+    // Personaje
     this.player = this.add.rectangle(
       100,
       300,
@@ -113,6 +136,7 @@ export class DesertScene extends Phaser.Scene {
 
   createSky(startX, zoneWidth) {
     const sky = this.add.graphics();
+
     sky.fillGradientStyle(
       0xf4b168,
       0xf4b168,
@@ -120,13 +144,8 @@ export class DesertScene extends Phaser.Scene {
       0x746976,
       1
     );
+
     sky.fillRect(startX, 0, zoneWidth, 358);
-
-    const sunX = startX + zoneWidth * 0.78;
-
-    this.add.circle(sunX, 90, 55, 0xffd69a, 0.18);
-    this.add.circle(sunX, 90, 38, 0xffd178, 0.35);
-    this.add.circle(sunX, 90, 26, 0xfff0bd);
 
     const mountains = this.add.graphics();
     mountains.fillStyle(0x967157, 1);
@@ -282,4 +301,4 @@ export class DesertScene extends Phaser.Scene {
       this.scene.start("MenuScene");
     }
   }
-                   }
+  }
