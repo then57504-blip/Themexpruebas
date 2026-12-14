@@ -1,11 +1,16 @@
 import { MenuScene, LoadingScene } from "./game.js";
 import { DesertScene } from "./desert.js";
+import { DesertGrandScene } from "./desert-grande.js";
 
 const config = {
   type: Phaser.AUTO,
   width: 800,
   height: 450,
   parent: "game",
+
+  render: {
+    pixelArt: true
+  },
 
   scale: {
     mode: Phaser.Scale.FIT,
@@ -19,7 +24,7 @@ const config = {
     }
   },
 
-  scene: [MenuScene, LoadingScene, DesertScene]
+  scene: [MenuScene, LoadingScene, DesertScene, DesertGrandScene]
 };
 
 new Phaser.Game(config);
