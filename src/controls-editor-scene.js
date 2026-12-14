@@ -180,7 +180,7 @@ export class ControlsEditorScene extends Phaser.Scene {
     }
   }
 
-  // Intercambia los lados: movimiento a la derecha y salto a la izquierda, y al revés
+  // Intercambia los lados: cruceta a la derecha y botones a la izquierda, y al revés
   mirror() {
     const L = this.working.layout;
     const m = key => ({ x: 800 - L[key].x, y: L[key].y });
@@ -188,7 +188,8 @@ export class ControlsEditorScene extends Phaser.Scene {
     this.working.layout = {
       left: m("right"),
       right: m("left"),
-      jump: m("jump"),
+      up: m("up"),
+      down: m("down"),
       hood: m("mask"),
       mask: m("hood")
     };
@@ -213,4 +214,4 @@ export class ControlsEditorScene extends Phaser.Scene {
     this.scene.resume(this.fromKey);
     this.scene.stop();
   }
-}
+                                 }
