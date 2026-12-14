@@ -1,5 +1,7 @@
 import { DesertScene } from "./desert.js";
 import { TouchControls } from "./touch-controls.js";
+import { SaveGame } from "./settings.js";
+import { neonText } from "./ui-theme.js";
 import {
   createHeroTextures,
   createHeroAnimations
@@ -53,11 +55,13 @@ export class DesertGrandScene extends DesertScene {
 
     this.coinCount = 0;
     this.totalCoins = 0;
+    this.collected = new Set();
     this.finished = false;
     this.currentArea = -1;
     this.platforms = [];
     this.groundBodies = [];
     this.checkpoints = [];
+    this.lastCheckpointX = null;
     this.respawn = { x: 100, y: G - 80 };
 
     this.physics.world.setBounds(0, 0, WORLD_W, WORLD_H);
@@ -70,6 +74,7 @@ export class DesertGrandScene extends DesertScene {
 
     this.buildBackground();
     this.buildInput();
+    this.registerPauseHooks();
     this.buildGround();
     this.buildAreaDecor();
     this.buildPlatforms();
@@ -77,6 +82,10 @@ export class DesertGrandScene extends DesertScene {
     this.buildGoal();
     this.buildPlayer();
     this.buildHud();
+
+    if (this.loadRequested) {
+      this.applySave();
+    }
   }
 
   createCoinTexture() {
@@ -235,10 +244,10 @@ export class DesertGrandScene extends DesertScene {
 
     // Nombres de las zonas
     for (const area of AREAS) {
-      this.add.text(area.from + 80, G - 380, area.name, {
-        fontSize: "56px",
-        color: "#ffffff"
-      }).setAlpha(0.3).setDepth(-30);
+      neonText(this, area.from + 80, G - 380, area.name, 56, {
+        originX: 0,
+        originY: 0.5
+      }).setAlpha(0.35).setDepth(-30);
     }
   }
 
@@ -259,6 +268,7 @@ export class DesertGrandScene extends DesertScene {
     for (let i = 0; i < count; i++) {
       const offset = count === 1 ? 0 : (i - (count - 1) / 2) * (w * 0.35);
       const coin = this.coinGroup.create(cx + offset, y - 34, "coin");
+      coin.setData("id", this.totalCoins);
       coin.setScale(2).refreshBody();
       this.totalCoins++;
     }
@@ -356,8 +366,9 @@ export class DesertGrandScene extends DesertScene {
     this.physics.add.collider(this.player, this.platforms);
 
     this.physics.add.overlap(this.player, this.coinGroup, (player, coin) => {
+      this.collected.add(coin.getData("id"));
       coin.disableBody(true, true);
-      this.coinCount++;
+      this.coinCount = this.collected.size;
       this.updateHud();
     });
 
@@ -367,11 +378,11 @@ export class DesertGrandScene extends DesertScene {
   }
 
   buildHud() {
-    this.hud = this.add.text(20, 20, "", {
-      fontSize: "20px",
-      color: "#ffffff",
-      backgroundColor: "#000000"
-    }).setPadding(8).setScrollFactor(0).setDepth(100);
+    this.hud = neonText(this, 20, 20, "", 18, { originX: 0, originY: 0 })
+      .setPadding(8)
+      .setBackgroundColor("#0b0b14")
+      .setScrollFactor(0)
+      .setDepth(100);
 
     this.updateHud();
   }
@@ -380,12 +391,57 @@ export class DesertGrandScene extends DesertScene {
     this.hud.setText(`MONEDAS ${this.coinCount}/${this.totalCoins}`);
   }
 
+  // Guardado
+  getSaveData() {
+    return {
+      map: this.scene.key,
+      checkpointX: this.lastCheckpointX,
+      coins: Array.from(this.collected),
+      hood: this.hood,
+      mask: this.mask
+    };
+  }
+
+  applySave() {
+    const save = SaveGame.read();
+
+    if (!save || save.map !== this.scene.key) return;
+
+    if (typeof save.checkpointX === "number") {
+      this.lastCheckpointX = save.checkpointX;
+      this.respawn = { x: save.checkpointX, y: G - 80 };
+      this.player.setPosition(save.checkpointX, G - 80);
+
+      for (const cp of this.checkpoints) {
+        if (cp.x <= save.checkpointX) {
+          cp.active = true;
+          cp.flag.setFillStyle(0x3fbf5f);
+        }
+      }
+    }
+
+    const ids = new Set(save.coins || []);
+
+    this.coinGroup.getChildren().forEach(coin => {
+      if (ids.has(coin.getData("id"))) {
+        this.collected.add(coin.getData("id"));
+        coin.disableBody(true, true);
+      }
+    });
+
+    this.coinCount = this.collected.size;
+    this.hood = !!save.hood;
+    this.mask = !!save.mask;
+
+    this.updateHud();
+  }
+
   showBanner(text) {
-    const banner = this.add.text(400, 110, text, {
-      fontSize: "34px",
-      color: "#ffffff",
-      backgroundColor: "#000000"
-    }).setPadding(12).setOrigin(0.5).setScrollFactor(0).setDepth(200);
+    const banner = neonText(this, 400, 110, text, 30)
+      .setPadding(12)
+      .setBackgroundColor("#0b0b14")
+      .setScrollFactor(0)
+      .setDepth(200);
 
     this.tweens.add({
       targets: banner,
@@ -407,17 +463,19 @@ export class DesertGrandScene extends DesertScene {
     this.player.body.setVelocityX(0);
     this.playHero("idle");
 
-    this.add.text(
+    SaveGame.clear();
+
+    neonText(
+      this,
       400,
       200,
       `¡NIVEL COMPLETADO!\nMONEDAS: ${this.coinCount}/${this.totalCoins}`,
-      {
-        fontSize: "32px",
-        color: "#ffffff",
-        backgroundColor: "#000000",
-        align: "center"
-      }
-    ).setPadding(14).setOrigin(0.5).setScrollFactor(0).setDepth(300);
+      30
+    )
+      .setPadding(14)
+      .setBackgroundColor("#0b0b14")
+      .setScrollFactor(0)
+      .setDepth(300);
 
     this.time.delayedCall(3500, () => {
       this.scene.start("MenuScene");
@@ -442,6 +500,8 @@ export class DesertGrandScene extends DesertScene {
         cp.active = true;
         cp.flag.setFillStyle(0x3fbf5f);
         this.respawn = { x: cp.x, y: G - 80 };
+        this.lastCheckpointX = cp.x;
+        SaveGame.write(this.getSaveData());
       }
     }
 
@@ -453,4 +513,4 @@ export class DesertGrandScene extends DesertScene {
       this.finishLevel();
     }
   }
-      }
+        }
