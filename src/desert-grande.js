@@ -513,4 +513,4 @@ export class DesertGrandScene extends DesertScene {
       this.finishLevel();
     }
   }
-        }
+  }
