@@ -7,6 +7,24 @@ import {
   heroVariant
 } from "./hero-sprites.js";
 
+// Cuerpo de colisión del héroe (el sprite mide 64x112)
+export const HERO_BODY = { w: 22, h: 100, offX: 21, offY: 12 };
+
+const GRAVITY = 1100;
+const MAX_SPEED = 230;
+const GROUND_ACCEL = 1600;
+const AIR_ACCEL = 950;
+const FRICTION = 1900;
+const JUMP_V = -640;
+const AIR_JUMP_V = -570;
+const WALL_JUMP_V = -610;
+const WALL_JUMP_X = 270;
+const CLIMB_SPEED = 115;
+const SLIDE_SPEED = 55;
+const FAST_SLIDE_SPEED = 210;
+const COYOTE_MS = 110;
+const BUFFER_MS = 130;
+
 export class DesertScene extends Phaser.Scene {
   constructor(key = "DesertScene") {
     super(key);
@@ -16,17 +34,37 @@ export class DesertScene extends Phaser.Scene {
     this.loadRequested = !!(data && data.load);
   }
 
+  initHeroState() {
+    this.hood = false;
+    this.mask = false;
+    this.wasOnGround = false;
+    this.landUntil = 0;
+    this.prevVy = 0;
+
+    this.airJumps = 1;
+    this.coyoteUntil = 0;
+    this.jumpBufferUntil = 0;
+    this.isJumping = false;
+    this.controlLockUntil = 0;
+    this.noGrabUntil = 0;
+    this.spinUntil = 0;
+    this.spinTween = null;
+
+    this.clinging = false;
+    this.clingSide = 0;
+    this.clingCol = null;
+
+    this.columns = [];
+    this.columnBodies = [];
+  }
+
   create() {
     const worldWidth = 6000;
     const worldHeight = 450;
     const groundY = 405;
 
     this.platforms = [];
-    this.hood = false;
-    this.mask = false;
-    this.wasOnGround = false;
-    this.landUntil = 0;
-    this.prevVy = 0;
+    this.initHeroState();
 
     this.cameras.main.setBackgroundColor("#d69d57");
 
@@ -126,20 +164,13 @@ export class DesertScene extends Phaser.Scene {
     this.createPlatform(5350, 290, 180);
     this.createPlatform(5570, 230, 150);
 
+    // Columnas de las ruinas (se pueden agarrar y trepar)
+    this.addColumn(4100, 220, 352, 36);
+    this.addColumn(4400, 120, 352, 36);
+    this.addColumn(4800, 160, 352, 36);
+
     // Personaje
-    createHeroTextures(this);
-    createHeroAnimations(this);
-
-    this.player = this.physics.add.sprite(
-      100,
-      300,
-      "hero_00_idle_0"
-    );
-
-    this.player.body.setCollideWorldBounds(true);
-    this.player.body.setGravityY(900);
-    this.player.body.setSize(12, 52);
-    this.player.body.setOffset(10, 3);
+    this.createPlayer(100, 250);
 
     this.physics.add.collider(this.player, groundTop);
     this.physics.add.collider(this.player, this.platforms);
@@ -161,9 +192,73 @@ export class DesertScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(100);
 
+    this.showBanner(
+      "DOBLE SALTO: SALTA OTRA VEZ EN EL AIRE\nCOLUMNAS: SALTA HACIA ELLAS Y MANTÉN LA DIRECCIÓN",
+      13,
+      80,
+      4200
+    );
+
     if (this.loadRequested) {
       this.applySave();
     }
+  }
+
+  // ---------- Personaje ----------
+  createPlayer(x, y) {
+    createHeroTextures(this);
+    createHeroAnimations(this);
+
+    this.player = this.physics.add.sprite(x, y, "hero_00_idle_0");
+    this.player.setDepth(5);
+
+    const body = this.player.body;
+    body.setCollideWorldBounds(true);
+    body.setGravityY(GRAVITY);
+    body.setSize(HERO_BODY.w, HERO_BODY.h, false);
+    body.setOffset(HERO_BODY.offX, HERO_BODY.offY);
+    body.setMaxVelocity(420, 900);
+
+    if (this.columnBodies.length > 0) {
+      this.physics.add.collider(this.player, this.columnBodies);
+    }
+
+    return this.player;
+  }
+
+  // Columna sólida que se puede agarrar y trepar
+  addColumn(cx, top, bottom, w = 36, withCap = true) {
+    const h = bottom - top;
+
+    const body = this.add.rectangle(cx, top + h / 2, w, h, 0x8a5e44);
+    body.setDepth(-12);
+    this.physics.add.existing(body, true);
+
+    const g = this.add.graphics().setDepth(-11);
+    g.fillStyle(0xa57656, 1);
+    g.fillRect(cx - w / 2, top, w * 0.28, h);
+    g.fillStyle(0x6b4632, 1);
+    g.fillRect(cx + w / 2 - w * 0.22, top, w * 0.22, h);
+    g.fillStyle(0x5a3a28, 1);
+
+    for (let y = top + 36; y < bottom - 6; y += 36) {
+      g.fillRect(cx - w / 2, y, w, 3);
+    }
+
+    if (withCap) {
+      g.fillStyle(0xc08a62, 1);
+      g.fillRect(cx - w / 2 - 4, top - 6, w + 8, 10);
+      g.fillStyle(0x8a5e44, 1);
+      g.fillRect(cx - w / 2 - 4, top + 2, w + 8, 2);
+    }
+
+    this.columns.push({
+      x0: cx - w / 2,
+      x1: cx + w / 2,
+      top,
+      bottom
+    });
+    this.columnBodies.push(body);
   }
 
   // Pausa
@@ -210,10 +305,11 @@ export class DesertScene extends Phaser.Scene {
     this.mask = !!save.mask;
 
     if (typeof save.x === "number" && typeof save.y === "number") {
-      this.player.setPosition(save.x, Math.min(save.y, 300));
+      this.player.setPosition(save.x, Math.min(save.y, 250));
     }
   }
 
+  // ---------- Decorado ----------
   createSky(startX, zoneWidth) {
     const sky = this.add.graphics();
 
@@ -320,6 +416,7 @@ export class DesertScene extends Phaser.Scene {
     this.zoneLabel(startX + 30, 310, "ZONA FINAL");
   }
 
+  // Plataforma de un solo sentido: se atraviesa desde abajo
   createPlatform(x, y, width) {
     const platform = this.add.rectangle(
       x,
@@ -330,6 +427,10 @@ export class DesertScene extends Phaser.Scene {
     );
 
     this.physics.add.existing(platform, true);
+
+    platform.body.checkCollision.down = false;
+    platform.body.checkCollision.left = false;
+    platform.body.checkCollision.right = false;
 
     this.add.rectangle(
       x,
@@ -342,12 +443,193 @@ export class DesertScene extends Phaser.Scene {
     this.platforms.push(platform);
   }
 
+  // ---------- Avisos y efectos ----------
+  showBanner(text, size = 30, y = 110, delay = 1800) {
+    const banner = neonText(this, 400, y, text, size)
+      .setPadding(12)
+      .setBackgroundColor("#0b0b14")
+      .setScrollFactor(0)
+      .setDepth(200);
+
+    this.tweens.add({
+      targets: banner,
+      alpha: 0,
+      delay,
+      duration: 600,
+      onComplete: () => banner.destroy()
+    });
+  }
+
+  dust(x, y, count = 6, spread = 34) {
+    for (let i = 0; i < count; i++) {
+      const k = i - (count - 1) / 2;
+      const p = this.add.rectangle(x + k * 3, y - 2, 6, 6, 0xf0d9a8, 0.9);
+      p.setDepth(4);
+
+      this.tweens.add({
+        targets: p,
+        x: x + k * (spread / count) * 2,
+        y: y - 6 - Math.random() * 12,
+        alpha: 0,
+        scale: 0.4,
+        duration: 340,
+        onComplete: () => p.destroy()
+      });
+    }
+  }
+
+  ring(x, y) {
+    const ring = this.add.circle(x, y, 8, 0xffffff, 0);
+    ring.setStrokeStyle(2, 0xffffff, 0.9);
+    ring.setDepth(4);
+
+    this.tweens.add({
+      targets: ring,
+      scale: 3.4,
+      alpha: 0,
+      duration: 320,
+      onComplete: () => ring.destroy()
+    });
+  }
+
+  // ---------- Mecánicas ----------
   playHero(name) {
     const variant = heroVariant(this.hood, this.mask);
     this.player.anims.play(`hero_${variant}_${name}`, true);
   }
 
-  update(time, delta) {
+  startSpin(time) {
+    this.cancelSpin();
+    this.spinUntil = time + 400;
+
+    this.spinTween = this.tweens.add({
+      targets: this.player,
+      angle: this.player.flipX ? -360 : 360,
+      duration: 400,
+      ease: "Sine.easeOut",
+      onComplete: () => {
+        this.player.setAngle(0);
+        this.spinTween = null;
+      }
+    });
+  }
+
+  cancelSpin() {
+    if (this.spinTween) {
+      this.spinTween.stop();
+      this.spinTween = null;
+    }
+
+    this.spinUntil = 0;
+    this.player.setAngle(0);
+  }
+
+  columnContact(side) {
+    const b = this.player.body;
+
+    for (const c of this.columns) {
+      if (b.top >= c.bottom || b.bottom <= c.top + 4) continue;
+
+      if (side > 0 && Math.abs(b.right - c.x0) <= 5) return c;
+      if (side < 0 && Math.abs(b.left - c.x1) <= 5) return c;
+    }
+
+    return null;
+  }
+
+  startCling(col, side) {
+    const body = this.player.body;
+
+    this.cancelSpin();
+    this.clinging = true;
+    this.clingSide = side;
+    this.clingCol = col;
+    this.airJumps = 1;
+    this.isJumping = false;
+
+    body.setAllowGravity(false);
+    body.setVelocity(0, 0);
+    this.player.setFlipX(side < 0);
+  }
+
+  stopCling(push) {
+    if (!this.clinging) return;
+
+    const body = this.player.body;
+
+    this.clinging = false;
+    body.setAllowGravity(true);
+
+    if (push) body.setVelocityX(-this.clingSide * 90);
+
+    this.clingCol = null;
+  }
+
+  // Devuelve true si sigue agarrado
+  updateCling(time, dir, onGround) {
+    const body = this.player.body;
+    const side = this.clingSide;
+    const col = this.clingCol;
+
+    if (onGround) {
+      this.stopCling(false);
+      return false;
+    }
+
+    // Soltarse
+    if (dir === -side) {
+      this.noGrabUntil = time + 250;
+      this.stopCling(true);
+      return false;
+    }
+
+    // Llegar arriba: impulso para subirse
+    if (dir === side && body.bottom <= col.top + 16) {
+      this.noGrabUntil = time + 350;
+      this.stopCling(false);
+      body.setVelocity(side * 150, -430);
+      return false;
+    }
+
+    if (!this.columnContact(side)) {
+      this.noGrabUntil = time + 150;
+      this.stopCling(false);
+      return false;
+    }
+
+    // Salto de pared
+    if (this.jumpBufferUntil > time) {
+      this.jumpBufferUntil = 0;
+      this.noGrabUntil = time + 280;
+      this.controlLockUntil = time + 220;
+      this.stopCling(false);
+
+      body.setVelocity(-side * WALL_JUMP_X, WALL_JUMP_V);
+      this.airJumps = 1;
+      this.isJumping = true;
+      this.player.setFlipX(side > 0);
+      this.dust(
+        side > 0 ? body.right : body.left,
+        body.bottom - 30,
+        4,
+        24
+      );
+      return false;
+    }
+
+    let vy = SLIDE_SPEED;
+
+    if (dir === side) {
+      vy = -CLIMB_SPEED;
+    } else if (this.cursors.down.isDown) {
+      vy = FAST_SLIDE_SPEED;
+    }
+
+    body.setVelocity(side * 40, vy);
+    return true;
+  }
+
+  handleMenuInput() {
     const escPressed = Phaser.Input.Keyboard.JustDown(this.escape);
 
     if (escPressed && performance.now() > this.ignoreEscUntil) {
@@ -366,14 +648,12 @@ export class DesertScene extends Phaser.Scene {
     }
 
     this.touchControls.setToggles(this.hood, this.mask);
+  }
 
+  updateHero(time, delta) {
     const body = this.player.body;
     const dt = delta / 1000;
-
-    const MAX_SPEED = 220;
-    const GROUND_ACCEL = 1500;
-    const AIR_ACCEL = 900;
-    const FRICTION = 1800;
+    const onGround = body.blocked.down || body.touching.down;
 
     let dir = 0;
 
@@ -383,53 +663,125 @@ export class DesertScene extends Phaser.Scene {
       dir = 1;
     }
 
-    if (dir !== 0) {
-      this.player.setFlipX(dir < 0);
-    }
-
-    const onGround = body.blocked.down || body.touching.down;
-
-    const target = dir * MAX_SPEED;
-    const rate = dir === 0
-      ? FRICTION
-      : (onGround ? GROUND_ACCEL : AIR_ACCEL);
-
-    let vx = body.velocity.x;
-
-    if (vx < target) {
-      vx = Math.min(vx + rate * dt, target);
-    } else if (vx > target) {
-      vx = Math.max(vx - rate * dt, target);
-    }
-
-    body.setVelocityX(vx);
+    const jumpHeld =
+      this.cursors.up.isDown ||
+      this.space.isDown ||
+      !!this.touchControls.pressed.jump;
 
     const touchJump = this.touchControls.consumeJump();
 
-    const jumpPressed =
+    if (
       Phaser.Input.Keyboard.JustDown(this.cursors.up) ||
       Phaser.Input.Keyboard.JustDown(this.space) ||
-      touchJump;
-
-    if (jumpPressed && onGround) {
-      body.setVelocityY(-500);
+      touchJump
+    ) {
+      this.jumpBufferUntil = time + BUFFER_MS;
     }
 
-    if (!this.wasOnGround && onGround && this.prevVy > 250) {
-      this.landUntil = time + 130;
+    if (onGround) {
+      this.airJumps = 1;
+      this.coyoteUntil = time + COYOTE_MS;
+    }
+
+    // Columnas
+    if (this.clinging) {
+      this.updateCling(time, dir, onGround);
+    } else if (
+      !onGround &&
+      dir !== 0 &&
+      time > this.noGrabUntil &&
+      body.velocity.y > -150
+    ) {
+      const col = this.columnContact(dir);
+      if (col) this.startCling(col, dir);
+    }
+
+    if (!this.clinging) {
+      const locked = time < this.controlLockUntil;
+
+      if (!locked) {
+        if (dir !== 0) {
+          this.player.setFlipX(dir < 0);
+        }
+
+        const target = dir * MAX_SPEED;
+        const rate = dir === 0
+          ? FRICTION
+          : (onGround ? GROUND_ACCEL : AIR_ACCEL);
+
+        let vx = body.velocity.x;
+
+        if (vx < target) {
+          vx = Math.min(vx + rate * dt, target);
+        } else if (vx > target) {
+          vx = Math.max(vx - rate * dt, target);
+        }
+
+        body.setVelocityX(vx);
+      }
+
+      // Saltos
+      if (this.jumpBufferUntil > time) {
+        if (onGround || time <= this.coyoteUntil) {
+          body.setVelocityY(JUMP_V);
+          this.jumpBufferUntil = 0;
+          this.coyoteUntil = 0;
+          this.isJumping = true;
+          this.dust(this.player.x, body.bottom, 5, 30);
+        } else if (this.airJumps > 0) {
+          body.setVelocityY(AIR_JUMP_V);
+          this.airJumps -= 1;
+          this.jumpBufferUntil = 0;
+          this.isJumping = true;
+          this.startSpin(time);
+          this.ring(this.player.x, body.bottom - 4);
+        }
+      }
+
+      // Salto corto si se suelta el botón
+      if (this.isJumping && !jumpHeld && body.velocity.y < -260) {
+        body.setVelocityY(-260);
+      }
+
+      if (body.velocity.y >= 0) {
+        this.isJumping = false;
+      }
+    }
+
+    // Aterrizaje
+    if (!this.wasOnGround && onGround && !this.clinging) {
+      this.cancelSpin();
+
+      if (this.prevVy > 250) {
+        this.landUntil = time + 140;
+        this.dust(this.player.x, body.bottom, 6, 40);
+      }
     }
 
     this.wasOnGround = onGround;
     this.prevVy = body.velocity.y;
 
+    this.updateHeroAnimation(time, onGround, dir);
+  }
+
+  updateHeroAnimation(time, onGround, dir) {
+    const body = this.player.body;
     const speed = Math.abs(body.velocity.x);
+
+    if (this.clinging) {
+      this.playHero(body.velocity.y < -20 ? "climb" : "cling");
+      return;
+    }
+
     const skidding =
       onGround && dir !== 0 &&
       Math.sign(body.velocity.x) === -dir &&
       speed > 90;
 
     if (!onGround) {
-      if (body.velocity.y < 0) {
+      if (time < this.spinUntil) {
+        this.playHero("djump");
+      } else if (body.velocity.y < 0) {
         this.playHero("jump");
       } else {
         this.playHero("fall");
@@ -446,4 +798,9 @@ export class DesertScene extends Phaser.Scene {
       this.playHero("idle");
     }
   }
+
+  update(time, delta) {
+    this.handleMenuInput();
+    this.updateHero(time, delta);
   }
+      }
