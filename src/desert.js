@@ -5,6 +5,8 @@ import { createHeroTextures, createHeroAnimations } from "./hero-sprites.js";
 import { generateWorld, zoneAt, zoneRect, ZONE_NAMES } from "./world-gen.js";
 import { createWorldTextures } from "./world-art.js";
 import { createStoryTextures } from "./story-art.js";
+import { createCityTextures } from "./city-art.js";
+import { InteriorScene } from "./interior.js";
 
 const SPEED = 200;
 const RUN_SPEED = 290;
@@ -48,6 +50,7 @@ export class DesertScene extends Phaser.Scene {
     this.facing = "down";
     this.busyUntil = 0;
     this.moveTime = 0;
+    this.doorLockUntil = 0;
     this.gradeColor = GRADE[0];
 
     this.world = generateWorld(this.cfg);
@@ -59,8 +62,14 @@ export class DesertScene extends Phaser.Scene {
 
     createWorldTextures(this);
     createStoryTextures(this);
+    createCityTextures(this);
     createHeroTextures(this);
     createHeroAnimations(this);
+
+    // La escena de interiores se registra sola, no hace falta tocar main.js
+    if (!this.scene.get("InteriorScene")) {
+      this.scene.add("InteriorScene", InteriorScene);
+    }
 
     this.buildInput();
     this.registerPauseHooks();
@@ -81,10 +90,10 @@ export class DesertScene extends Phaser.Scene {
     }
 
     this.showBanner(
-      "AÑO 2071. DESPIERTAS EN LA METRÓPOLIS CAÍDA\nLA RADIO REPITE: «AURORA SIGUE EN PIE»\nFLECHAS O WASD PARA MOVERTE",
+      "AÑO 2071. DESPIERTAS EN LA METRÓPOLIS CAÍDA\nLA RADIO REPITE: «AURORA SIGUE EN PIE»\nENTRA A LOS EDIFICIOS POR SUS PUERTAS\nFLECHAS O WASD PARA MOVERTE",
       13,
       80,
-      5200
+      6000
     );
   }
 
@@ -129,6 +138,25 @@ export class DesertScene extends Phaser.Scene {
     this.scene.pause();
   }
 
+  // Entra a un edificio: el mundo se pausa y se abre la escena del interior
+  enterBuilding(b) {
+    this.doorLockUntil = performance.now() + 1500;
+    this.facing = "down";
+    this.moveTime = 0;
+    this.player.body.setVelocity(0, 0);
+    this.player.setPosition(b.x, b.y + 70 - 54);
+    this.playHero("idle");
+    this.touchControls.reset();
+
+    this.scene.launch("InteriorScene", {
+      from: this.scene.key,
+      kind: b.kind,
+      id: b.id,
+      loot: b.loot
+    });
+    this.scene.pause();
+  }
+
   // ---------- Mundo ----------
   buildGround() {
     const { w, h } = this.world;
@@ -142,9 +170,25 @@ export class DesertScene extends Phaser.Scene {
   }
 
   buildRoad() {
-    const { path, avenues, roadFrom } = this.world;
+    const { path, avenues, roadFrom, blocks, xs, ys } = this.world;
 
-    // Avenidas de la ciudad
+    // Aceras
+    const curb = this.add.graphics().setDepth(-9850);
+    curb.fillStyle(0x8c867c, 1);
+
+    for (const a of avenues) {
+      curb.fillRect(a.x - a.w / 2 - 40, a.y - a.h / 2 - 40, a.w + 80, a.h + 80);
+    }
+
+    // Interior de las cuadras (no se camina)
+    const yard = this.add.graphics().setDepth(-9840);
+    yard.fillStyle(0x1e2024, 0.55);
+
+    for (const b of blocks) {
+      yard.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+    }
+
+    // Avenidas de asfalto
     for (const a of avenues) {
       this.add.tileSprite(a.x, a.y, a.w, a.h, "asphalt").setDepth(-9800);
     }
@@ -160,6 +204,21 @@ export class DesertScene extends Phaser.Scene {
       } else {
         for (let y = a.y - a.h / 2 + 40; y < a.y + a.h / 2 - 40; y += 90) {
           lines.lineBetween(a.x, y, a.x, y + 44);
+        }
+      }
+    }
+
+    // Pasos de cebra en cada cruce
+    lines.fillStyle(0xe8e0d0, 0.55);
+    const half = avenues[0].h / 2;
+
+    for (const ix of xs) {
+      for (const iy of ys) {
+        for (const s of [-1, 1]) {
+          for (let k = -half + 20; k < half - 10; k += 34) {
+            lines.fillRect(ix + s * (half + 70) - 35, iy + k, 70, 16);
+            lines.fillRect(ix + k, iy + s * (half + 70) - 35, 16, 70);
+          }
         }
       }
     }
@@ -230,6 +289,7 @@ export class DesertScene extends Phaser.Scene {
     for (const d of chunk.decor) {
       const img = this.add.image(d.x, d.y, d.key).setOrigin(0.5, 1);
       img.setFlipX(d.flip);
+      img.setScale(d.scale || 1);
 
       let depth = d.y;
 
@@ -260,10 +320,10 @@ export class DesertScene extends Phaser.Scene {
 
   updateChunks() {
     const v = this.cameras.main.worldView;
-    const x0 = Math.floor((v.x - 450) / CHUNK);
-    const x1 = Math.floor((v.right + 450) / CHUNK);
+    const x0 = Math.floor((v.x - 500) / CHUNK);
+    const x1 = Math.floor((v.right + 500) / CHUNK);
     const y0 = Math.floor((v.y - 350) / CHUNK);
-    const y1 = Math.floor((v.bottom + 800) / CHUNK);
+    const y1 = Math.floor((v.bottom + 1100) / CHUNK);
     const sig = `${x0},${x1},${y0},${y1}`;
 
     if (sig === this.chunkSig) return;
@@ -307,6 +367,9 @@ export class DesertScene extends Phaser.Scene {
       taken: false,
       sprite: null
     }));
+
+    // Chips del mundo + los escondidos dentro de los edificios
+    this.totalChips = this.coins.length + this.world.lootTotal;
   }
 
   buildCheckpoints() {
@@ -490,7 +553,7 @@ export class DesertScene extends Phaser.Scene {
   }
 
   updateHud() {
-    this.hud.setText(`CHIPS ${this.coinCount}/${this.coins.length}`);
+    this.hud.setText(`CHIPS ${this.coinCount}/${this.totalChips}`);
   }
 
   showBanner(text, size = 30, y = 110, delay = 1800) {
@@ -531,6 +594,13 @@ export class DesertScene extends Phaser.Scene {
       if (ids.has(c.id)) this.takeCoin(c, false);
     }
 
+    // Chips que ya sacaste de dentro de los edificios
+    for (const id of ids) {
+      if (typeof id === "string") this.collected.add(id);
+    }
+
+    this.coinCount = this.collected.size;
+
     if (typeof save.checkpoint === "number" && save.checkpoint >= 0) {
       for (let i = 0; i <= save.checkpoint; i++) this.activate(i, false);
 
@@ -561,6 +631,15 @@ export class DesertScene extends Phaser.Scene {
     this.coinCount = this.collected.size;
 
     if (count) this.updateHud();
+  }
+
+  // Lo llama la escena del interior al recoger un chip
+  takeLoot(id) {
+    if (this.collected.has(id)) return;
+
+    this.collected.add(id);
+    this.coinCount = this.collected.size;
+    this.updateHud();
   }
 
   activate(index, save = true) {
@@ -594,7 +673,7 @@ export class DesertScene extends Phaser.Scene {
       this,
       400,
       200,
-      `¡LLEGASTE A LAS PUERTAS DE ARKADIA!\nCHIPS: ${this.coinCount}/${this.coins.length}`,
+      `¡LLEGASTE A LAS PUERTAS DE ARKADIA!\nCHIPS: ${this.coinCount}/${this.totalChips}`,
       28
     )
       .setPadding(14)
@@ -659,83 +738,4 @@ export class DesertScene extends Phaser.Scene {
 
     // Correr: Shift o después de caminar seguido un rato
     const running = moving && (this.shiftKey.isDown || this.moveTime > RUN_AFTER);
-    const speed = running ? RUN_SPEED : SPEED;
-
-    body.setVelocity(dx * speed, dy * speed);
-
-    if (moving) {
-      if (Math.abs(dx) >= Math.abs(dy)) {
-        this.facing = dx < 0 ? "left" : "right";
-      } else {
-        this.facing = dy < 0 ? "up" : "down";
-      }
-    }
-
-    this.playHero(moving ? (running ? "run" : "walk") : "idle");
-  }
-
-  update(time, delta) {
-    if (this.finished) return;
-
-    this.handleMenuInput();
-    this.movePlayer(time, delta);
-    this.updateChunks();
-
-    const body = this.player.body;
-    const fx = this.player.x;
-    const fy = body.bottom;
-
-    this.player.setDepth(fy);
-    this.shadow.setPosition(fx, fy - 4).setDepth(fy - 1);
-
-    const { w, h, goal } = this.world;
-
-    // Zona actual
-    const zone = zoneAt(fx, fy, w, h);
-
-    if (zone !== this.currentZone) {
-      this.currentZone = zone;
-      this.showBanner(ZONE_NAMES[zone]);
-      this.setGrade(GRADE[zone]);
-    }
-
-    // Monedas
-    for (const c of this.coins) {
-      if (c.taken) continue;
-
-      const dx = c.x - fx;
-      const dy = c.y - (fy - 24);
-
-      if (dx * dx + dy * dy < 2800) this.takeCoin(c);
-    }
-
-    // Puntos de control
-    this.checkpoints.forEach((cp, i) => {
-      if (!cp.active && Math.hypot(cp.x - fx, cp.y - fy) < 90) {
-        this.activate(i);
-      }
-    });
-
-    // Zonas de peligro
-    if (this.time.now > this.hurtUntil) {
-      for (const p of this.pools) {
-        const nx = (fx - p.x) / (p.rx * 0.85);
-        const ny = (fy - p.y) / (p.ry * 0.85);
-
-        if (nx * nx + ny * ny < 1) {
-          this.respawnPlayer();
-          break;
-        }
-      }
-    }
-
-    // Meta
-    if (Math.hypot(goal.x - fx, goal.y - 90 - fy) < 110) {
-      this.finishLevel();
-    }
-
-    // Minimapa
-    const m = this.mini;
-    this.dot.setPosition(m.mx + fx * m.k, m.my + fy * m.k);
-  }
-                                               }
+    const speed = ru
