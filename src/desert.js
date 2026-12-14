@@ -4,6 +4,7 @@ import { RED, GREEN_CSS, FONT, neonText } from "./ui-theme.js";
 import { createHeroTextures, createHeroAnimations } from "./hero-sprites.js";
 import { generateWorld, zoneAt, zoneRect, ZONE_NAMES } from "./world-gen.js";
 import { createWorldTextures } from "./world-art.js";
+import { createStoryTextures } from "./story-art.js";
 
 const SPEED = 200;
 const RUN_SPEED = 290;
@@ -11,19 +12,22 @@ const RUN_AFTER = 900; // ms caminando seguido antes de empezar a correr
 const HERO_FEET = { w: 22, h: 14, offX: 21, offY: 96 };
 
 const GROUND_KEYS = [
-  "ground_sand",
-  "ground_dune",
+  "ground_city",
+  "ground_glass",
   "ground_rock",
   "ground_ruin",
-  "ground_ash"
+  "ground_metal"
 ];
 
+// Los objetos del mapa solo existen cerca de la cámara (por zonas de este tamaño)
+const CHUNK = 900;
+
 // Color con que se tiñe la pantalla en cada zona (multiplicación cálida)
-const GRADE = [0xffe2b4, 0xffd49a, 0xffb48a, 0xd8ccbd, 0xffc088];
-const ZONE_FILL = [0xd7a161, 0xdcaa68, 0xa65f3b, 0x8c7c6f, 0x5f5149];
+const GRADE = [0xe8d4c0, 0xf0e6b8, 0xffb48a, 0xd0d8e4, 0xc8f0ff];
+const ZONE_FILL = [0x6b6560, 0xcfae6a, 0xa65f3b, 0x6f7885, 0x2c6f86];
 
 export class DesertScene extends Phaser.Scene {
-  constructor(key = "DesertScene", cfg = { w: 4800, h: 3600, seed: 11 }) {
+  constructor(key = "DesertScene", cfg = { w: 7200, h: 5400, seed: 11 }) {
     super(key);
     this.cfg = cfg;
   }
@@ -54,6 +58,7 @@ export class DesertScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor("#3a2a1e");
 
     createWorldTextures(this);
+    createStoryTextures(this);
     createHeroTextures(this);
     createHeroAnimations(this);
 
@@ -65,6 +70,7 @@ export class DesertScene extends Phaser.Scene {
     this.buildPools();
     this.buildCoins();
     this.buildCheckpoints();
+    this.buildStreaming();
     this.buildPlayer();
     this.checkHeroTexture();
     this.buildAtmosphere();
@@ -75,10 +81,10 @@ export class DesertScene extends Phaser.Scene {
     }
 
     this.showBanner(
-      "FLECHAS O WASD PARA MOVERTE\nEVITA LOS CHARCOS TÓXICOS",
+      "AÑO 2071. DESPIERTAS EN LA METRÓPOLIS CAÍDA\nLA RADIO REPITE: «AURORA SIGUE EN PIE»\nFLECHAS O WASD PARA MOVERTE",
       13,
       80,
-      4200
+      5200
     );
   }
 
@@ -136,22 +142,45 @@ export class DesertScene extends Phaser.Scene {
   }
 
   buildRoad() {
-    const { path } = this.world;
+    const { path, avenues, roadFrom } = this.world;
+
+    // Avenidas de la ciudad
+    for (const a of avenues) {
+      this.add.tileSprite(a.x, a.y, a.w, a.h, "asphalt").setDepth(-9800);
+    }
+
+    const lines = this.add.graphics().setDepth(-9700);
+    lines.lineStyle(4, 0xcaa84a, 0.5);
+
+    for (const a of avenues) {
+      if (a.w > a.h) {
+        for (let x = a.x - a.w / 2 + 40; x < a.x + a.w / 2 - 40; x += 90) {
+          lines.lineBetween(x, a.y, x + 44, a.y);
+        }
+      } else {
+        for (let y = a.y - a.h / 2 + 40; y < a.y + a.h / 2 - 40; y += 90) {
+          lines.lineBetween(a.x, y, a.x, y + 44);
+        }
+      }
+    }
+
+    // Camino de tierra fuera de la ciudad
     const g = this.add.graphics().setDepth(-9000);
+    const pts = path.slice(roadFrom);
 
     const stroke = (width, color, alpha) => {
       g.lineStyle(width, color, alpha);
       g.beginPath();
-      g.moveTo(path[0].x, path[0].y);
+      g.moveTo(pts[0].x, pts[0].y);
 
-      for (let i = 1; i < path.length; i++) {
-        g.lineTo(path[i].x, path[i].y);
+      for (let i = 1; i < pts.length; i++) {
+        g.lineTo(pts[i].x, pts[i].y);
       }
 
       g.strokePath();
       g.fillStyle(color, alpha);
 
-      for (const p of path) {
+      for (const p of pts) {
         g.fillCircle(p.x, p.y, width / 2);
       }
     };
@@ -170,11 +199,82 @@ export class DesertScene extends Phaser.Scene {
       block.setDisplaySize(o.w, o.h);
       block.refreshBody();
     }
+  }
 
-    for (const d of this.world.decor) {
+  // Reparte objetos y monedas por zonas; solo se dibujan las cercanas a la cámara
+  buildStreaming() {
+    this.chunks = new Map();
+    this.chunkSig = "";
+
+    const add = (list, item) => {
+      const cx = Math.floor(item.x / CHUNK);
+      const cy = Math.floor(item.y / CHUNK);
+      const key = `${cx},${cy}`;
+      let chunk = this.chunks.get(key);
+
+      if (!chunk) {
+        chunk = { cx, cy, decor: [], coins: [], objs: [], active: false };
+        this.chunks.set(key, chunk);
+      }
+
+      chunk[list].push(item);
+    };
+
+    for (const d of this.world.decor) add("decor", d);
+    for (const c of this.coins) add("coins", c);
+  }
+
+  activateChunk(chunk) {
+    chunk.active = true;
+
+    for (const d of chunk.decor) {
       const img = this.add.image(d.x, d.y, d.key).setOrigin(0.5, 1);
       img.setFlipX(d.flip);
-      img.setDepth(d.key === "dune" ? -8000 : d.y);
+
+      let depth = d.y;
+
+      if (d.key === "dune") depth = -8000;
+      if (d.key === "scorch") depth = -7600;
+
+      img.setDepth(depth);
+      chunk.objs.push(img);
+    }
+
+    for (const c of chunk.coins) {
+      if (c.taken) continue;
+
+      c.sprite = this.add.image(c.x, c.y, "coin").setScale(3).setDepth(c.y);
+      chunk.objs.push(c.sprite);
+    }
+  }
+
+  deactivateChunk(chunk) {
+    chunk.active = false;
+
+    for (const o of chunk.objs) o.destroy();
+
+    chunk.objs = [];
+
+    for (const c of chunk.coins) c.sprite = null;
+  }
+
+  updateChunks() {
+    const v = this.cameras.main.worldView;
+    const x0 = Math.floor((v.x - 450) / CHUNK);
+    const x1 = Math.floor((v.right + 450) / CHUNK);
+    const y0 = Math.floor((v.y - 350) / CHUNK);
+    const y1 = Math.floor((v.bottom + 800) / CHUNK);
+    const sig = `${x0},${x1},${y0},${y1}`;
+
+    if (sig === this.chunkSig) return;
+
+    this.chunkSig = sig;
+
+    for (const chunk of this.chunks.values()) {
+      const inside = chunk.cx >= x0 && chunk.cx <= x1 && chunk.cy >= y0 && chunk.cy <= y1;
+
+      if (inside && !chunk.active) this.activateChunk(chunk);
+      else if (!inside && chunk.active) this.deactivateChunk(chunk);
     }
   }
 
@@ -205,7 +305,7 @@ export class DesertScene extends Phaser.Scene {
       x: c.x,
       y: c.y,
       taken: false,
-      sprite: this.add.image(c.x, c.y, "coin").setScale(3).setDepth(c.y)
+      sprite: null
     }));
   }
 
@@ -283,7 +383,7 @@ export class DesertScene extends Phaser.Scene {
 
   // ---------- Atmósfera ----------
   buildAtmosphere() {
-    // Tinte cálido global
+    // Tinte global
     this.grade = this.add.rectangle(400, 225, 800, 450, GRADE[0])
       .setScrollFactor(0)
       .setDepth(9000)
@@ -390,7 +490,7 @@ export class DesertScene extends Phaser.Scene {
   }
 
   updateHud() {
-    this.hud.setText(`MONEDAS ${this.coinCount}/${this.coins.length}`);
+    this.hud.setText(`CHIPS ${this.coinCount}/${this.coins.length}`);
   }
 
   showBanner(text, size = 30, y = 110, delay = 1800) {
@@ -451,7 +551,12 @@ export class DesertScene extends Phaser.Scene {
     if (c.taken) return;
 
     c.taken = true;
-    c.sprite.setVisible(false);
+
+    if (c.sprite) {
+      c.sprite.destroy();
+      c.sprite = null;
+    }
+
     this.collected.add(c.id);
     this.coinCount = this.collected.size;
 
@@ -489,7 +594,7 @@ export class DesertScene extends Phaser.Scene {
       this,
       400,
       200,
-      `¡LLEGASTE AL REFUGIO!\nMONEDAS: ${this.coinCount}/${this.coins.length}`,
+      `¡LLEGASTE A LAS PUERTAS DE ARKADIA!\nCHIPS: ${this.coinCount}/${this.coins.length}`,
       28
     )
       .setPadding(14)
@@ -574,6 +679,7 @@ export class DesertScene extends Phaser.Scene {
 
     this.handleMenuInput();
     this.movePlayer(time, delta);
+    this.updateChunks();
 
     const body = this.player.body;
     const fx = this.player.x;
@@ -632,4 +738,4 @@ export class DesertScene extends Phaser.Scene {
     const m = this.mini;
     this.dot.setPosition(m.mx + fx * m.k, m.my + fy * m.k);
   }
-        }
+                                               }
