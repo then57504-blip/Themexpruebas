@@ -6,8 +6,8 @@ import {
 } from "./hero-sprites.js";
 
 export class DesertScene extends Phaser.Scene {
-  constructor() {
-    super("DesertScene");
+  constructor(key = "DesertScene") {
+    super(key);
   }
 
   create() {
@@ -18,6 +18,9 @@ export class DesertScene extends Phaser.Scene {
     this.platforms = [];
     this.hood = false;
     this.mask = false;
+    this.wasOnGround = false;
+    this.landUntil = 0;
+    this.prevVy = 0;
 
     this.cameras.main.setBackgroundColor("#d69d57");
 
@@ -292,7 +295,7 @@ export class DesertScene extends Phaser.Scene {
     this.player.anims.play(`hero_${variant}_${name}`, true);
   }
 
-  update() {
+  update(time, delta) {
     if (Phaser.Input.Keyboard.JustDown(this.hoodKey)) {
       this.hood = !this.hood;
     }
@@ -301,23 +304,42 @@ export class DesertScene extends Phaser.Scene {
       this.mask = !this.mask;
     }
 
-    let horizontalMovement = 0;
+    const body = this.player.body;
+    const dt = delta / 1000;
 
-    if (
-      this.cursors.left.isDown ||
-      this.touchControls.moveLeft
-    ) {
-      horizontalMovement = -220;
-      this.player.setFlipX(true);
-    } else if (
-      this.cursors.right.isDown ||
-      this.touchControls.moveRight
-    ) {
-      horizontalMovement = 220;
-      this.player.setFlipX(false);
+    const MAX_SPEED = 220;
+    const GROUND_ACCEL = 1500;
+    const AIR_ACCEL = 900;
+    const FRICTION = 1800;
+
+    let dir = 0;
+
+    if (this.cursors.left.isDown || this.touchControls.moveLeft) {
+      dir = -1;
+    } else if (this.cursors.right.isDown || this.touchControls.moveRight) {
+      dir = 1;
     }
 
-    this.player.body.setVelocityX(horizontalMovement);
+    if (dir !== 0) {
+      this.player.setFlipX(dir < 0);
+    }
+
+    const onGround = body.blocked.down || body.touching.down;
+
+    const target = dir * MAX_SPEED;
+    const rate = dir === 0
+      ? FRICTION
+      : (onGround ? GROUND_ACCEL : AIR_ACCEL);
+
+    let vx = body.velocity.x;
+
+    if (vx < target) {
+      vx = Math.min(vx + rate * dt, target);
+    } else if (vx > target) {
+      vx = Math.max(vx - rate * dt, target);
+    }
+
+    body.setVelocityX(vx);
 
     const touchJump = this.touchControls.consumeJump();
 
@@ -326,21 +348,36 @@ export class DesertScene extends Phaser.Scene {
       Phaser.Input.Keyboard.JustDown(this.space) ||
       touchJump;
 
-    const onGround =
-      this.player.body.blocked.down ||
-      this.player.body.touching.down;
-
     if (jumpPressed && onGround) {
-      this.player.body.setVelocityY(-500);
+      body.setVelocityY(-500);
     }
 
+    if (!this.wasOnGround && onGround && this.prevVy > 250) {
+      this.landUntil = time + 130;
+    }
+
+    this.wasOnGround = onGround;
+    this.prevVy = body.velocity.y;
+
+    const speed = Math.abs(body.velocity.x);
+    const skidding =
+      onGround && dir !== 0 &&
+      Math.sign(body.velocity.x) === -dir &&
+      speed > 90;
+
     if (!onGround) {
-      if (this.player.body.velocity.y < 0) {
+      if (body.velocity.y < 0) {
         this.playHero("jump");
       } else {
         this.playHero("fall");
       }
-    } else if (horizontalMovement !== 0) {
+    } else if (time < this.landUntil && dir === 0) {
+      this.playHero("land");
+    } else if (skidding) {
+      this.playHero("skid");
+    } else if (speed > 150) {
+      this.playHero("run");
+    } else if (speed > 20) {
       this.playHero("walk");
     } else {
       this.playHero("idle");
@@ -350,4 +387,4 @@ export class DesertScene extends Phaser.Scene {
       this.scene.start("MenuScene");
     }
   }
-      }
+  }
