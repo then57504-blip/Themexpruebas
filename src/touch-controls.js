@@ -7,7 +7,8 @@ export class TouchControls {
 
     this.moveLeft = false;
     this.moveRight = false;
-    this.jumpRequested = false;
+    this.moveUp = false;
+    this.moveDown = false;
     this.hoodRequested = false;
     this.maskRequested = false;
 
@@ -39,11 +40,11 @@ export class TouchControls {
 
     container.add(gfx);
     container.setScrollFactor(0);
-    container.setDepth(1000);
+    container.setDepth(20000);
     container.setAlpha(cfg.opacity);
 
-    // Zona de toque más grande que el dibujo
-    container.setSize(w + 24, h + 24);
+    // Zona de toque un poco más grande que el dibujo
+    container.setSize(w + 16, h + 16);
     container.setInteractive();
 
     const node = { container, gfx, w, h };
@@ -71,7 +72,7 @@ export class TouchControls {
 
     container.add(gfx);
     container.setScrollFactor(0);
-    container.setDepth(1000);
+    container.setDepth(20000);
     container.setAlpha(0.95);
 
     container.setSize(w + 24, h + 16);
@@ -106,8 +107,10 @@ export class TouchControls {
       this.moveLeft = down;
     } else if (kind === "right") {
       this.moveRight = down;
-    } else if (down && kind === "jump") {
-      this.jumpRequested = true;
+    } else if (kind === "up") {
+      this.moveUp = down;
+    } else if (kind === "down") {
+      this.moveDown = down;
     } else if (down && kind === "hood") {
       this.hoodRequested = true;
     } else if (down && kind === "mask") {
@@ -130,7 +133,8 @@ export class TouchControls {
   reset() {
     this.moveLeft = false;
     this.moveRight = false;
-    this.jumpRequested = false;
+    this.moveUp = false;
+    this.moveDown = false;
     this.hoodRequested = false;
     this.maskRequested = false;
     this.pressed = {};
@@ -150,14 +154,10 @@ export class TouchControls {
     this.pressed = {};
     this.moveLeft = false;
     this.moveRight = false;
+    this.moveUp = false;
+    this.moveDown = false;
 
     this.build();
-  }
-
-  consumeJump() {
-    const value = this.jumpRequested;
-    this.jumpRequested = false;
-    return value;
   }
 
   consumeHood() {
