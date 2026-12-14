@@ -1,354 +1,189 @@
+import { Settings, SaveGame, applyAudio } from "./settings.js";
+import {
+  RED,
+  drawNeon,
+  neonBackdrop,
+  neonButton,
+  neonPanel,
+  neonText,
+  volumeRow
+} from "./ui-theme.js";
+
 export class MenuScene extends Phaser.Scene {
   constructor() {
     super("MenuScene");
   }
 
   create() {
-    this.cameras.main.setBackgroundColor("#090912");
+    this.panelObjects = [];
 
-    this.add.text(400, 70, "THEMEX", {
-      fontSize: "38px",
-      color: "#ffffff"
-    }).setOrigin(0.5);
+    applyAudio(this);
+    neonBackdrop(this);
 
-    this.createButton(400, 145, "JUGAR", () => {
-      this.scene.start("LoadingScene", { next: "DesertScene" });
-    });
+    const title = neonText(this, 400, 50, "THEMEX", 46);
+    title.setShadow(0, 0, "#ff1744", 14, true, true);
 
-    this.createButton(400, 215, "CONTROLES", () => {
-      this.showControls();
-    });
+    const line = this.add.graphics();
+    line.lineStyle(8, RED, 0.15);
+    line.lineBetween(250, 80, 550, 80);
+    line.lineStyle(3, RED, 1);
+    line.lineBetween(250, 80, 550, 80);
 
-    this.createButton(400, 285, "CRÉDITOS", () => {
-      this.showCredits();
-    });
+    neonText(this, 400, 97, "AVENTURA DE LOS TRES BIOMAS", 12);
 
-    this.createButton(400, 355, "OPCIONES", () => {
-      this.showOptions();
-    });
-
-    this.createButton(400, 425, "SELECCIÓN DE BIOMAS", () => {
-      this.showBiomes();
-    });
+    this.buildMainButtons();
 
     this.input.keyboard.on("keydown-ESC", () => {
-      this.showExitConfirmation();
+      this.clearPanel();
     });
   }
 
-  createButton(x, y, label, callback) {
-    const button = this.add.rectangle(
-      x,
-      y,
-      300,
-      52,
-      0xb77935
-    ).setInteractive({ useHandCursor: true });
-
-    const text = this.add.text(x, y, label, {
-      fontSize: "21px",
-      color: "#ffffff"
-    }).setOrigin(0.5);
-
-    button.on("pointerover", () => {
-      button.setFillStyle(0xd3954a);
-    });
-
-    button.on("pointerout", () => {
-      button.setFillStyle(0xb77935);
-    });
-
-    button.on("pointerdown", callback);
-
-    return { button, text };
+  keep(list) {
+    if (Array.isArray(list)) {
+      this.panelObjects.push(...list);
+    } else {
+      this.panelObjects.push(list);
+    }
   }
 
   clearPanel() {
-    if (this.panelObjects) {
-      for (const object of this.panelObjects) {
-        object.destroy();
-      }
+    for (const object of this.panelObjects) {
+      object.destroy();
     }
 
     this.panelObjects = [];
   }
 
+  buildMainButtons() {
+    const items = [];
+
+    if (SaveGame.exists()) {
+      items.push(["CONTINUAR", () => this.continueGame()]);
+    }
+
+    items.push(
+      ["JUGAR", () => this.scene.start("LoadingScene", { next: "DesertScene" })],
+      ["CONTROLES", () => this.showControls()],
+      ["CRÉDITOS", () => this.showCredits()],
+      ["OPCIONES", () => this.showOptions()],
+      ["SELECCIÓN DE BIOMAS", () => this.showBiomes()]
+    );
+
+    items.forEach(([label, callback], i) => {
+      neonButton(this, 400, 140 + i * 52, 320, 38, label, callback);
+    });
+  }
+
+  continueGame() {
+    const save = SaveGame.read();
+
+    this.scene.start("LoadingScene", {
+      next: save && save.map ? save.map : "DesertScene",
+      load: true
+    });
+  }
+
   showControls() {
     this.clearPanel();
 
-    const panel = this.add.rectangle(
+    this.keep(neonPanel(this, 400, 235, 560, 310));
+    this.keep(neonText(this, 400, 110, "CONTROLES", 28));
+
+    this.keep(neonText(
+      this,
       400,
       225,
-      520,
-      260,
-      0x171728,
-      0.96
-    ).setStrokeStyle(3, 0xffffff);
+      "← →   MOVER\n↑ / ESPACIO   SALTAR\nH   CAPUCHA\nM   MÁSCARA\nESC   PAUSA",
+      18,
+      { lineSpacing: 10 }
+    ));
 
-    const title = this.add.text(400, 125, "CONTROLES", {
-      fontSize: "30px",
-      color: "#ffffff"
-    }).setOrigin(0.5);
-
-    const text = this.add.text(
-      400,
-      230,
-      "← / →  Movimiento\n↑ / ESPACIO  Saltar\nH  Capucha\nM  Máscara\nESC  Volver al menú",
-      {
-        fontSize: "18px",
-        align: "center",
-        color: "#ffffff",
-        lineSpacing: 6
-      }
-    ).setOrigin(0.5);
-
-    const close = this.createButton(400, 355, "CERRAR", () => {
-      this.clearPanel();
-    });
-
-    this.panelObjects = [
-      panel,
-      title,
-      text,
-      close.button,
-      close.text
-    ];
+    this.keep(neonButton(this, 400, 345, 200, 36, "CERRAR", () => this.clearPanel()));
   }
 
   showCredits() {
     this.clearPanel();
 
-    const panel = this.add.rectangle(
-      400,
-      225,
-      520,
-      260,
-      0x171728,
-      0.96
-    ).setStrokeStyle(3, 0xffffff);
+    this.keep(neonPanel(this, 400, 235, 560, 310));
+    this.keep(neonText(this, 400, 110, "CRÉDITOS", 28));
 
-    const title = this.add.text(400, 125, "CRÉDITOS", {
-      fontSize: "30px",
-      color: "#ffffff"
-    }).setOrigin(0.5);
+    this.keep(neonText(this, 400, 225, "redlok\nStar\n._.\nwates", 22, {
+      lineSpacing: 12
+    }));
 
-    const text = this.add.text(
-      400,
-      220,
-      "redlok\nStar\n._.\nwates",
-      {
-        fontSize: "22px",
-        align: "center",
-        color: "#ffffff",
-        lineSpacing: 12
-      }
-    ).setOrigin(0.5);
-
-    const close = this.createButton(400, 355, "CERRAR", () => {
-      this.clearPanel();
-    });
-
-    this.panelObjects = [
-      panel,
-      title,
-      text,
-      close.button,
-      close.text
-    ];
+    this.keep(neonButton(this, 400, 345, 200, 36, "CERRAR", () => this.clearPanel()));
   }
 
   showOptions() {
     this.clearPanel();
 
-    const panel = this.add.rectangle(
+    this.keep(neonPanel(this, 400, 235, 560, 330));
+    this.keep(neonText(this, 400, 100, "OPCIONES", 28));
+
+    const settings = Settings.get();
+
+    this.keep(volumeRow(
+      this,
       400,
-      225,
-      520,
-      300,
-      0x171728,
-      0.96
-    ).setStrokeStyle(3, 0xffffff);
-
-    const title = this.add.text(400, 115, "OPCIONES", {
-      fontSize: "30px",
-      color: "#ffffff"
-    }).setOrigin(0.5);
-
-    const savedVolume = localStorage.getItem("gameVolume");
-
-    this.volume = savedVolume === null
-      ? 1
-      : Number(savedVolume);
-
-    const volumeText = this.add.text(
-      400,
-      165,
-      `VOLUMEN: ${Math.round(this.volume * 100)}%`,
-      {
-        fontSize: "20px",
-        color: "#ffffff"
+      150,
+      "MÚSICA",
+      () => settings.music,
+      value => {
+        settings.music = value;
+        Settings.save();
+        applyAudio(this);
       }
-    ).setOrigin(0.5);
+    ));
 
-    const minus = this.createButton(260, 225, "-", () => {
-      this.volume = Math.max(0, this.volume - 0.1);
-      this.saveOptions(volumeText);
-    });
-
-    const plus = this.createButton(540, 225, "+", () => {
-      this.volume = Math.min(1, this.volume + 0.1);
-      this.saveOptions(volumeText);
-    });
-
-    const fullscreen = this.createButton(
+    this.keep(volumeRow(
+      this,
       400,
-      285,
-      "PANTALLA COMPLETA",
-      () => {
-        if (this.scale.isFullscreen) {
-          this.scale.stopFullscreen();
-        } else {
-          this.scale.startFullscreen();
-        }
+      195,
+      "EFECTOS",
+      () => settings.sfx,
+      value => {
+        settings.sfx = value;
+        Settings.save();
       }
-    );
+    ));
 
-    const save = this.createButton(400, 345, "GUARDAR PROGRESO", () => {
-      localStorage.setItem("gameVolume", String(this.volume));
-      localStorage.setItem("gameProgress", "desierto");
+    this.keep(neonButton(this, 400, 245, 320, 36, "PANTALLA COMPLETA", () => {
+      if (this.scale.isFullscreen) {
+        this.scale.stopFullscreen();
+      } else {
+        this.scale.startFullscreen();
+      }
+    }));
 
-      this.showTemporaryMessage("PROGRESO GUARDADO");
-    });
+    this.keep(neonButton(this, 400, 293, 320, 36, "EDITAR CONTROLES", () => {
+      this.scene.launch("ControlsEditorScene", { from: "MenuScene" });
+      this.scene.pause();
+    }));
 
-    const close = this.createButton(400, 400, "CERRAR", () => {
-      this.clearPanel();
-    });
-
-    this.panelObjects = [
-      panel,
-      title,
-      volumeText,
-      minus.button,
-      minus.text,
-      plus.button,
-      plus.text,
-      fullscreen.button,
-      fullscreen.text,
-      save.button,
-      save.text,
-      close.button,
-      close.text
-    ];
-  }
-
-  saveOptions(volumeText) {
-    volumeText.setText(`VOLUMEN: ${Math.round(this.volume * 100)}%`);
-    localStorage.setItem("gameVolume", String(this.volume));
-
-    this.sound.volume = this.volume;
+    this.keep(neonButton(this, 400, 345, 200, 36, "CERRAR", () => this.clearPanel()));
   }
 
   showBiomes() {
     this.clearPanel();
 
-    const panel = this.add.rectangle(
-      400,
-      225,
-      520,
-      300,
-      0x171728,
-      0.96
-    ).setStrokeStyle(3, 0xffffff);
+    this.keep(neonPanel(this, 400, 235, 560, 320));
+    this.keep(neonText(this, 400, 105, "SELECCIÓN DE BIOMAS", 26));
 
-    panel.setInteractive();
-
-    const title = this.add.text(400, 110, "SELECCIÓN DE BIOMAS", {
-      fontSize: "28px",
-      color: "#ffffff"
-    }).setOrigin(0.5);
-
-    const desert = this.createButton(400, 170, "DESIERTO", () => {
+    this.keep(neonButton(this, 400, 160, 360, 38, "DESIERTO", () => {
       this.clearPanel();
       this.scene.start("LoadingScene", { next: "DesertScene" });
-    });
+    }));
 
-    const grand = this.createButton(400, 230, "DESIERTO GRANDE", () => {
+    this.keep(neonButton(this, 400, 213, 360, 38, "DESIERTO GRANDE", () => {
       this.clearPanel();
       this.scene.start("LoadingScene", { next: "DesertGrandScene" });
-    });
+    }));
 
-    const locked = this.add.text(
-      400,
-      285,
-      "BOSQUE — Próximamente",
-      {
-        fontSize: "19px",
-        color: "#aaaaaa"
-      }
-    ).setOrigin(0.5);
+    const locked = neonText(this, 400, 268, "BOSQUE — PRÓXIMAMENTE", 16);
+    locked.setAlpha(0.5);
+    this.keep(locked);
 
-    const close = this.createButton(400, 340, "CERRAR", () => {
-      this.clearPanel();
-    });
-
-    this.panelObjects = [
-      panel,
-      title,
-      desert.button,
-      desert.text,
-      grand.button,
-      grand.text,
-      locked,
-      close.button,
-      close.text
-    ];
-  }
-
-  showTemporaryMessage(message) {
-    const notification = this.add.text(400, 65, message, {
-      fontSize: "20px",
-      color: "#ffffff",
-      backgroundColor: "#000000"
-    }).setOrigin(0.5).setPadding(10);
-
-    this.time.delayedCall(1800, () => {
-      notification.destroy();
-    });
-  }
-
-  showExitConfirmation() {
-    this.clearPanel();
-
-    const panel = this.add.rectangle(
-      400,
-      225,
-      520,
-      220,
-      0x171728,
-      0.96
-    ).setStrokeStyle(3, 0xffffff);
-
-    const title = this.add.text(400, 150, "¿SALIR DEL JUEGO?", {
-      fontSize: "28px",
-      color: "#ffffff"
-    }).setOrigin(0.5);
-
-    const yes = this.createButton(280, 250, "SALIR", () => {
-      window.close();
-    });
-
-    const no = this.createButton(520, 250, "CANCELAR", () => {
-      this.clearPanel();
-    });
-
-    this.panelObjects = [
-      panel,
-      title,
-      yes.button,
-      yes.text,
-      no.button,
-      no.text
-    ];
+    this.keep(neonButton(this, 400, 335, 200, 36, "CERRAR", () => this.clearPanel()));
   }
 }
 
@@ -359,40 +194,32 @@ export class LoadingScene extends Phaser.Scene {
 
   init(data) {
     this.nextScene = (data && data.next) || "DesertScene";
+    this.loadSave = !!(data && data.load);
   }
 
   create() {
-    this.cameras.main.setBackgroundColor("#000000");
+    neonBackdrop(this);
 
-    this.add.text(400, 130, "CARGANDO MAPA", {
-      fontSize: "30px",
-      color: "#ffffff"
-    }).setOrigin(0.5);
+    neonText(this, 400, 130, "CARGANDO MAPA", 30);
 
-    this.add.rectangle(
-      400,
-      260,
-      420,
-      36,
-      0x000000
-    ).setStrokeStyle(3, 0xffffff);
+    const frame = this.add.graphics();
+    drawNeon(frame, 424, 36, { cut: 8 });
+    frame.setPosition(400, 260);
 
-    const bar = this.add.rectangle(
-      195,
-      260,
-      0,
-      30,
-      0xffffff
-    ).setOrigin(0, 0.5);
+    const bar = this.add.rectangle(195, 260, 0, 22, RED).setOrigin(0, 0.5);
+    const percent = neonText(this, 400, 310, "0%", 16);
 
     this.tweens.add({
       targets: bar,
       width: 410,
       duration: 3000,
       ease: "Linear",
+      onUpdate: tween => {
+        percent.setText(`${Math.round(tween.progress * 100)}%`);
+      },
       onComplete: () => {
-        this.scene.start(this.nextScene);
+        this.scene.start(this.nextScene, { load: this.loadSave });
       }
     });
   }
-      }
+}
