@@ -147,4 +147,4 @@ export class PauseScene extends Phaser.Scene {
     this.scene.resume(this.fromKey);
     this.scene.stop();
   }
-      }
+  }
