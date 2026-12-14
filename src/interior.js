@@ -94,13 +94,13 @@ const LAYOUT = {
 
 // Decoración de la pared del fondo: [objeto, x como fracción del ancho]
 const WALLDECO = {
-  house: [["int_window", 0.18], ["poster", 0.5], ["int_window", 0.82]],
+  house: [["int_window", 0.18], ["int_poster", 0.5], ["int_window", 0.82]],
   shop: [],
-  workshop: [["poster", 0.5]],
+  workshop: [["int_poster", 0.5]],
   hospital: [["int_window", 0.25], ["int_cross", 0.5], ["int_window", 0.75]],
-  office: [["int_window", 0.25], ["poster", 0.5], ["int_window", 0.75]],
-  metro: [["poster", 0.22], ["poster", 0.78]],
-  bunker: [["poster", 0.5]],
+  office: [["int_window", 0.25], ["int_poster", 0.5], ["int_window", 0.75]],
+  metro: [["int_poster", 0.22], ["int_poster", 0.78]],
+  bunker: [["int_poster", 0.5]],
   lab: []
 };
 
@@ -125,7 +125,25 @@ export class InteriorScene extends Phaser.Scene {
     this.info = data;
   }
 
+  // Si algo falla se ve el motivo en pantalla y se vuelve al mapa
   create() {
+    try {
+      this.build();
+    } catch (e) {
+      console.error(e);
+
+      this.add.text(20, 20, "ERROR EN EL INTERIOR:\n" + (e && e.message ? e.message : e), {
+        fontSize: "16px",
+        color: "#ff6666",
+        backgroundColor: "#000000",
+        wordWrap: { width: 760 }
+      }).setScrollFactor(0).setDepth(30000);
+
+      this.time.delayedCall(8000, () => this.leave());
+    }
+  }
+
+  build() {
     const kind = ROOMS[this.info.kind] ? this.info.kind : "house";
     const room = ROOMS[kind];
     const W = room.w;
@@ -195,9 +213,9 @@ export class InteriorScene extends Phaser.Scene {
       this.loot.push({ id, x: p.x, y: p.y, sprite });
     });
 
-    // Personaje
-    this.shadow = this.add.image(W / 2, H - 70, "shadow").setAlpha(0.4);
-    this.player = this.physics.add.sprite(W / 2, H - 70 - 54, "hero_sheet", "up_idle_0");
+    // Personaje (aparece unos pasos arriba de la puerta de salida)
+    this.shadow = this.add.image(W / 2, H - 150, "shadow").setAlpha(0.4);
+    this.player = this.physics.add.sprite(W / 2, H - 150 - 54, "hero_sheet", "up_idle_0");
 
     const body = this.player.body;
     body.setCollideWorldBounds(true);
@@ -230,6 +248,7 @@ export class InteriorScene extends Phaser.Scene {
     });
 
     this.ignoreEscUntil = performance.now() + 400;
+    this.exitLockUntil = performance.now() + 900;
   }
 
   updateHud() {
@@ -240,13 +259,13 @@ export class InteriorScene extends Phaser.Scene {
     if (this.leaving) return;
 
     this.leaving = true;
-    this.touch.reset();
+    if (this.touch) this.touch.reset();
     this.scene.resume(this.info.from);
     this.scene.stop();
   }
 
   update(time, delta) {
-    if (this.leaving) return;
+    if (this.leaving || !this.player) return;
 
     if (Phaser.Input.Keyboard.JustDown(this.escape) && performance.now() > this.ignoreEscUntil) {
       this.leave();
@@ -306,6 +325,8 @@ export class InteriorScene extends Phaser.Scene {
     // Salida por la puerta de abajo
     const { W, H } = this.size;
 
-    if (fy > H - 72 && Math.abs(fx - W / 2) < 90) this.leave();
-  }
+    if (performance.now() > this.exitLockUntil && fy > H - 58 && Math.abs(fx - W / 2) < 90) {
+      this.leave();
     }
+  }
+     }
