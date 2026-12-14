@@ -93,7 +93,7 @@ export class MenuScene extends Phaser.Scene {
       this,
       400,
       225,
-      "← →   MOVER\n↑ / ESPACIO   SALTAR\nH   CAPUCHA\nM   MÁSCARA\nESC   PAUSA",
+      "FLECHAS / WASD   MOVER\nH   CAPUCHA\nM   MÁSCARA\nESC   PAUSA",
       18,
       { lineSpacing: 10 }
     ));
@@ -222,4 +222,4 @@ export class LoadingScene extends Phaser.Scene {
       }
     });
   }
-}
+      }
