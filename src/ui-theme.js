@@ -6,12 +6,13 @@ export const WHITE = 0xffffff;
 export const DARK = 0x0b0b14;
 export const FONT = "'Courier New', monospace";
 
-export const CONTROL_KINDS = ["left", "right", "jump", "hood", "mask"];
+export const CONTROL_KINDS = ["left", "right", "up", "down", "hood", "mask"];
 
 const BASE_SIZES = {
-  left: [88, 88],
-  right: [88, 88],
-  jump: [104, 104],
+  left: [76, 76],
+  right: [76, 76],
+  up: [76, 76],
+  down: [76, 76],
   hood: [56, 56],
   mask: [56, 56],
   pause: [64, 40]
@@ -79,8 +80,10 @@ export function drawIcon(g, kind, s) {
     tri(8, -12, -10, 0, 8, 12);
   } else if (kind === "right") {
     tri(-8, -12, 10, 0, -8, 12);
-  } else if (kind === "jump") {
+  } else if (kind === "up") {
     tri(-12, 8, 0, -10, 12, 8);
+  } else if (kind === "down") {
+    tri(-12, -8, 0, 10, 12, -8);
   } else if (kind === "pause") {
     g.fillRect(-9 * s, -10 * s, 6 * s, 20 * s);
     g.fillRect(3 * s, -10 * s, 6 * s, 20 * s);
@@ -252,4 +255,4 @@ export function volumeRow(scene, x, y, label, getValue, setValue) {
   objs.push(percent, barBg, barFill, minus, plus);
 
   return objs;
-    }
+                }
