@@ -5,9 +5,10 @@ const DEFAULT_CONTROLS = {
   scale: 1,
   opacity: 0.85,
   layout: {
-    left: { x: 66, y: 372 },
-    right: { x: 186, y: 372 },
-    jump: { x: 734, y: 366 },
+    left: { x: 46, y: 376 },
+    right: { x: 198, y: 376 },
+    up: { x: 122, y: 312 },
+    down: { x: 122, y: 392 },
     hood: { x: 688, y: 40 },
     mask: { x: 752, y: 40 }
   }
