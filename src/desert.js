@@ -1,11 +1,7 @@
 import { TouchControls } from "./touch-controls.js";
 import { SaveGame } from "./settings.js";
 import { RED, GREEN_CSS, FONT, neonText } from "./ui-theme.js";
-import {
-  createHeroTextures,
-  createHeroAnimations,
-  heroVariant
-} from "./hero-sprites.js";
+import { createHeroTextures, createHeroAnimations } from "./hero-sprites.js";
 import { generateWorld, zoneAt, zoneRect, ZONE_NAMES } from "./world-gen.js";
 import { createWorldTextures } from "./world-art.js";
 
@@ -43,6 +39,7 @@ export class DesertScene extends Phaser.Scene {
     this.currentZone = -1;
     this.activeCheckpoint = -1;
     this.hurtUntil = 0;
+    this.facing = "down";
     this.gradeColor = GRADE[0];
 
     this.world = generateWorld(this.cfg);
@@ -65,6 +62,7 @@ export class DesertScene extends Phaser.Scene {
     this.buildCoins();
     this.buildCheckpoints();
     this.buildPlayer();
+    this.checkHeroTexture();
     this.buildAtmosphere();
     this.buildHud();
 
@@ -222,7 +220,12 @@ export class DesertScene extends Phaser.Scene {
 
     this.shadow = this.add.image(start.x, start.y, "shadow").setAlpha(0.4);
 
-    this.player = this.physics.add.sprite(start.x, start.y - 54, "hero_00_idle_0");
+    this.player = this.physics.add.sprite(
+      start.x,
+      start.y - 54,
+      "hero_sheet",
+      "down_idle"
+    );
 
     const body = this.player.body;
     body.setCollideWorldBounds(true);
@@ -236,9 +239,19 @@ export class DesertScene extends Phaser.Scene {
     this.respawn = { x: start.x, y: start.y };
   }
 
+  // Aviso en pantalla si el personaje no cargó (hero-sprites.js equivocado)
+  checkHeroTexture() {
+    const tex = this.textures.exists("hero_sheet") && this.textures.get("hero_sheet");
+
+    if (tex && tex.has("down_idle")) return;
+
+    neonText(this, 400, 400, "ERROR: usa el hero-sprites.js de texto (sin hero-sheet)", 13)
+      .setScrollFactor(0)
+      .setDepth(30000);
+  }
+
   playHero(name) {
-    const variant = heroVariant(this.hood, this.mask);
-    this.player.anims.play(`hero_${variant}_${name}`, true);
+    this.player.anims.play(`hero_${this.facing}_${name}`, true);
   }
 
   respawnPlayer() {
@@ -490,14 +503,14 @@ export class DesertScene extends Phaser.Scene {
 
   movePlayer() {
     const body = this.player.body;
-    const tc = this.touchControls;
+    const touch = this.touchControls.pressed;
     const on = (...flags) => (flags.some(Boolean) ? 1 : 0);
 
-    let dx = on(this.cursors.right.isDown, this.wasd.right.isDown, tc.moveRight) -
-      on(this.cursors.left.isDown, this.wasd.left.isDown, tc.moveLeft);
+    let dx = on(this.cursors.right.isDown, this.wasd.right.isDown, touch.right) -
+      on(this.cursors.left.isDown, this.wasd.left.isDown, touch.left);
 
-    let dy = on(this.cursors.down.isDown, this.wasd.down.isDown, tc.moveDown) -
-      on(this.cursors.up.isDown, this.wasd.up.isDown, tc.moveUp);
+    let dy = on(this.cursors.down.isDown, this.wasd.down.isDown, touch.down) -
+      on(this.cursors.up.isDown, this.wasd.up.isDown, touch.up);
 
     const len = Math.hypot(dx, dy);
 
@@ -508,7 +521,13 @@ export class DesertScene extends Phaser.Scene {
 
     body.setVelocity(dx * SPEED, dy * SPEED);
 
-    if (dx !== 0) this.player.setFlipX(dx < 0);
+    if (dx !== 0) {
+      this.facing = "right";
+      this.player.setFlipX(dx < 0);
+    } else if (dy !== 0) {
+      this.facing = dy < 0 ? "up" : "down";
+      this.player.setFlipX(false);
+    }
 
     this.playHero(len > 0 ? "walk" : "idle");
   }
