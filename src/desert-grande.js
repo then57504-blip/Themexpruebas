@@ -2,10 +2,6 @@ import { DesertScene } from "./desert.js";
 import { TouchControls } from "./touch-controls.js";
 import { SaveGame } from "./settings.js";
 import { neonText } from "./ui-theme.js";
-import {
-  createHeroTextures,
-  createHeroAnimations
-} from "./hero-sprites.js";
 
 const WORLD_W = 18500;
 const WORLD_H = 1200;
@@ -47,11 +43,7 @@ export class DesertGrandScene extends DesertScene {
   }
 
   create() {
-    this.hood = false;
-    this.mask = false;
-    this.wasOnGround = false;
-    this.landUntil = 0;
-    this.prevVy = 0;
+    this.initHeroState();
 
     this.coinCount = 0;
     this.totalCoins = 0;
@@ -62,7 +54,7 @@ export class DesertGrandScene extends DesertScene {
     this.groundBodies = [];
     this.checkpoints = [];
     this.lastCheckpointX = null;
-    this.respawn = { x: 100, y: G - 80 };
+    this.respawn = { x: 100, y: G - 100 };
 
     this.physics.world.setBounds(0, 0, WORLD_W, WORLD_H);
     this.physics.world.setBoundsCollision(true, true, true, false);
@@ -86,6 +78,13 @@ export class DesertGrandScene extends DesertScene {
     if (this.loadRequested) {
       this.applySave();
     }
+
+    this.showBanner(
+      "DOBLE SALTO: SALTA OTRA VEZ EN EL AIRE\nCOLUMNAS: SALTA HACIA ELLAS Y MANTÉN LA DIRECCIÓN",
+      13,
+      170,
+      4200
+    );
   }
 
   createCoinTexture() {
@@ -317,7 +316,7 @@ export class DesertGrandScene extends DesertScene {
     this.addPlatform(9800, G - 790, 1000);
     stairsDown(10500, G - 700, 4, 240, 170, 150);
 
-    // RUINAS
+    // RUINAS: cada plataforma se apoya en una columna que se puede trepar
     const heights = [130, 220, 310, 400, 310, 220, 310, 400, 490, 400, 310, 220];
 
     heights.forEach((h, i) => {
@@ -326,8 +325,8 @@ export class DesertGrandScene extends DesertScene {
 
       this.addPlatform(cx, top, 140);
 
-      this.add.rectangle(cx, (top + 9 + G) / 2, 40, G - top - 9, 0x76503c).setDepth(-20);
-      this.add.rectangle(cx, top + 9, 64, 10, 0xb17a55).setDepth(-20);
+      this.addColumn(cx, top + 9, G, 40, false);
+      this.add.rectangle(cx, top + 9, 64, 10, 0xb17a55).setDepth(-10);
     });
 
     this.addPlatform(15200, G - 200, 300);
@@ -352,15 +351,7 @@ export class DesertGrandScene extends DesertScene {
   }
 
   buildPlayer() {
-    createHeroTextures(this);
-    createHeroAnimations(this);
-
-    this.player = this.physics.add.sprite(100, G - 80, "hero_00_idle_0");
-
-    this.player.body.setCollideWorldBounds(true);
-    this.player.body.setGravityY(900);
-    this.player.body.setSize(12, 52);
-    this.player.body.setOffset(10, 3);
+    this.createPlayer(100, G - 100);
 
     this.physics.add.collider(this.player, this.groundBodies);
     this.physics.add.collider(this.player, this.platforms);
@@ -373,8 +364,8 @@ export class DesertGrandScene extends DesertScene {
     });
 
     this.cameras.main.startFollow(this.player, true, 0.08, 0.08);
-    this.cameras.main.setFollowOffset(-100, 0);
-    this.cameras.main.setDeadzone(60, 140);
+    this.cameras.main.setFollowOffset(-100, 20);
+    this.cameras.main.setDeadzone(60, 160);
   }
 
   buildHud() {
@@ -409,8 +400,8 @@ export class DesertGrandScene extends DesertScene {
 
     if (typeof save.checkpointX === "number") {
       this.lastCheckpointX = save.checkpointX;
-      this.respawn = { x: save.checkpointX, y: G - 80 };
-      this.player.setPosition(save.checkpointX, G - 80);
+      this.respawn = { x: save.checkpointX, y: G - 100 };
+      this.player.setPosition(save.checkpointX, G - 100);
 
       for (const cp of this.checkpoints) {
         if (cp.x <= save.checkpointX) {
@@ -436,23 +427,9 @@ export class DesertGrandScene extends DesertScene {
     this.updateHud();
   }
 
-  showBanner(text) {
-    const banner = neonText(this, 400, 110, text, 30)
-      .setPadding(12)
-      .setBackgroundColor("#0b0b14")
-      .setScrollFactor(0)
-      .setDepth(200);
-
-    this.tweens.add({
-      targets: banner,
-      alpha: 0,
-      delay: 1800,
-      duration: 600,
-      onComplete: () => banner.destroy()
-    });
-  }
-
   respawnPlayer() {
+    this.stopCling(false);
+    this.cancelSpin();
     this.player.setPosition(this.respawn.x, this.respawn.y);
     this.player.body.setVelocity(0, 0);
     this.cameras.main.flash(200, 0, 0, 0);
@@ -499,7 +476,7 @@ export class DesertGrandScene extends DesertScene {
       if (!cp.active && Math.abs(x - cp.x) < 50 && this.player.y > G - 250) {
         cp.active = true;
         cp.flag.setFillStyle(0x3fbf5f);
-        this.respawn = { x: cp.x, y: G - 80 };
+        this.respawn = { x: cp.x, y: G - 100 };
         this.lastCheckpointX = cp.x;
         SaveGame.write(this.getSaveData());
       }
