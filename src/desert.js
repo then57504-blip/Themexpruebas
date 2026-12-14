@@ -1,4 +1,9 @@
 import { TouchControls } from "./touch-controls.js";
+import {
+  createHeroTextures,
+  createHeroAnimations,
+  heroVariant
+} from "./hero-sprites.js";
 
 export class DesertScene extends Phaser.Scene {
   constructor() {
@@ -11,6 +16,8 @@ export class DesertScene extends Phaser.Scene {
     const groundY = 405;
 
     this.platforms = [];
+    this.hood = false;
+    this.mask = false;
 
     this.cameras.main.setBackgroundColor("#d69d57");
 
@@ -44,7 +51,15 @@ export class DesertScene extends Phaser.Scene {
       Phaser.Input.Keyboard.KeyCodes.ESC
     );
 
-    // Zonas separadas
+    this.hoodKey = this.input.keyboard.addKey(
+      Phaser.Input.Keyboard.KeyCodes.H
+    );
+
+    this.maskKey = this.input.keyboard.addKey(
+      Phaser.Input.Keyboard.KeyCodes.M
+    );
+
+    // Zonas
     this.createSky(0, 1200);
     this.createDuneZone(0, 1200, "ENTRADA");
 
@@ -101,17 +116,19 @@ export class DesertScene extends Phaser.Scene {
     this.createPlatform(5570, 230, 150);
 
     // Personaje
-    this.player = this.add.rectangle(
+    createHeroTextures(this);
+    createHeroAnimations(this);
+
+    this.player = this.physics.add.sprite(
       100,
       300,
-      40,
-      60,
-      0x4ea7d8
+      "hero_00_idle_0"
     );
 
-    this.physics.add.existing(this.player);
     this.player.body.setCollideWorldBounds(true);
     this.player.body.setGravityY(900);
+    this.player.body.setSize(12, 52);
+    this.player.body.setOffset(10, 3);
 
     this.physics.add.collider(this.player, groundTop);
     this.physics.add.collider(this.player, this.platforms);
@@ -131,7 +148,9 @@ export class DesertScene extends Phaser.Scene {
       fontSize: "24px",
       color: "#ffffff",
       backgroundColor: "#000000"
-    }).setPadding(8).setScrollFactor(0);
+    })
+      .setPadding(8)
+      .setScrollFactor(0);
   }
 
   createSky(startX, zoneWidth) {
@@ -268,7 +287,20 @@ export class DesertScene extends Phaser.Scene {
     this.platforms.push(platform);
   }
 
+  playHero(name) {
+    const variant = heroVariant(this.hood, this.mask);
+    this.player.anims.play(`hero_${variant}_${name}`, true);
+  }
+
   update() {
+    if (Phaser.Input.Keyboard.JustDown(this.hoodKey)) {
+      this.hood = !this.hood;
+    }
+
+    if (Phaser.Input.Keyboard.JustDown(this.maskKey)) {
+      this.mask = !this.mask;
+    }
+
     let horizontalMovement = 0;
 
     if (
@@ -276,29 +308,46 @@ export class DesertScene extends Phaser.Scene {
       this.touchControls.moveLeft
     ) {
       horizontalMovement = -220;
+      this.player.setFlipX(true);
     } else if (
       this.cursors.right.isDown ||
       this.touchControls.moveRight
     ) {
       horizontalMovement = 220;
+      this.player.setFlipX(false);
     }
 
     this.player.body.setVelocityX(horizontalMovement);
 
+    const touchJump = this.touchControls.consumeJump();
+
     const jumpPressed =
       Phaser.Input.Keyboard.JustDown(this.cursors.up) ||
       Phaser.Input.Keyboard.JustDown(this.space) ||
-      this.touchControls.consumeJump();
+      touchJump;
 
-    if (
-      jumpPressed &&
-      this.player.body.blocked.down
-    ) {
+    const onGround =
+      this.player.body.blocked.down ||
+      this.player.body.touching.down;
+
+    if (jumpPressed && onGround) {
       this.player.body.setVelocityY(-500);
+    }
+
+    if (!onGround) {
+      if (this.player.body.velocity.y < 0) {
+        this.playHero("jump");
+      } else {
+        this.playHero("fall");
+      }
+    } else if (horizontalMovement !== 0) {
+      this.playHero("walk");
+    } else {
+      this.playHero("idle");
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.escape)) {
       this.scene.start("MenuScene");
     }
   }
-  }
+      }
