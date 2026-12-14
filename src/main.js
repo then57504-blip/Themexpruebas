@@ -1,6 +1,8 @@
 import { MenuScene, LoadingScene } from "./game.js";
 import { DesertScene } from "./desert.js";
 import { DesertGrandScene } from "./desert-grande.js";
+import { PauseScene } from "./pause-scene.js";
+import { ControlsEditorScene } from "./controls-editor-scene.js";
 
 const config = {
   type: Phaser.AUTO,
@@ -24,7 +26,14 @@ const config = {
     }
   },
 
-  scene: [MenuScene, LoadingScene, DesertScene, DesertGrandScene]
+  scene: [
+    MenuScene,
+    LoadingScene,
+    DesertScene,
+    DesertGrandScene,
+    PauseScene,
+    ControlsEditorScene
+  ]
 };
 
 new Phaser.Game(config);
