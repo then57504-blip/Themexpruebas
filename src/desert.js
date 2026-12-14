@@ -1,4 +1,6 @@
 import { TouchControls } from "./touch-controls.js";
+import { SaveGame } from "./settings.js";
+import { GREEN_CSS, FONT, neonText } from "./ui-theme.js";
 import {
   createHeroTextures,
   createHeroAnimations,
@@ -8,6 +10,10 @@ import {
 export class DesertScene extends Phaser.Scene {
   constructor(key = "DesertScene") {
     super(key);
+  }
+
+  init(data) {
+    this.loadRequested = !!(data && data.load);
   }
 
   create() {
@@ -61,6 +67,8 @@ export class DesertScene extends Phaser.Scene {
     this.maskKey = this.input.keyboard.addKey(
       Phaser.Input.Keyboard.KeyCodes.M
     );
+
+    this.registerPauseHooks();
 
     // Zonas
     this.createSky(0, 1200);
@@ -147,13 +155,63 @@ export class DesertScene extends Phaser.Scene {
     this.cameras.main.setFollowOffset(-100, 0);
 
     // Título fijo
-    this.add.text(20, 20, "DESIERTO", {
-      fontSize: "24px",
-      color: "#ffffff",
-      backgroundColor: "#000000"
-    })
+    neonText(this, 20, 20, "DESIERTO", 20, { originX: 0, originY: 0 })
       .setPadding(8)
-      .setScrollFactor(0);
+      .setBackgroundColor("#0b0b14")
+      .setScrollFactor(0)
+      .setDepth(100);
+
+    if (this.loadRequested) {
+      this.applySave();
+    }
+  }
+
+  // Pausa
+  registerPauseHooks() {
+    this.ignoreEscUntil = 0;
+
+    if (this.onResume) {
+      this.events.off("resume", this.onResume);
+    }
+
+    this.onResume = () => {
+      this.ignoreEscUntil = performance.now() + 300;
+      this.touchControls.rebuild();
+    };
+
+    this.events.on("resume", this.onResume);
+  }
+
+  openPause() {
+    if (this.scene.isPaused()) return;
+
+    this.touchControls.reset();
+    this.scene.launch("PauseScene", { from: this.scene.key });
+    this.scene.pause();
+  }
+
+  // Guardado
+  getSaveData() {
+    return {
+      map: this.scene.key,
+      x: Math.round(this.player.x),
+      y: Math.round(this.player.y),
+      hood: this.hood,
+      mask: this.mask
+    };
+  }
+
+  applySave() {
+    const save = SaveGame.read();
+
+    if (!save || save.map !== this.scene.key) return;
+
+    this.hood = !!save.hood;
+    this.mask = !!save.mask;
+
+    if (typeof save.x === "number" && typeof save.y === "number") {
+      this.player.setPosition(save.x, Math.min(save.y, 300));
+    }
   }
 
   createSky(startX, zoneWidth) {
@@ -187,6 +245,16 @@ export class DesertScene extends Phaser.Scene {
     mountains.fillPath();
   }
 
+  zoneLabel(x, y, text) {
+    this.add.text(x, y, text, {
+      fontFamily: FONT,
+      fontSize: "18px",
+      fontStyle: "bold",
+      color: GREEN_CSS,
+      backgroundColor: "#0b0b14"
+    }).setPadding(6);
+  }
+
   createDuneZone(startX, zoneWidth, title) {
     const dunes = this.add.graphics();
 
@@ -197,11 +265,7 @@ export class DesertScene extends Phaser.Scene {
     dunes.fillStyle(0xd09a61, 1);
     dunes.fillEllipse(startX + 380, 355, 520, 125);
 
-    this.add.text(startX + 30, 310, title, {
-      fontSize: "18px",
-      color: "#ffffff",
-      backgroundColor: "#000000"
-    }).setPadding(6);
+    this.zoneLabel(startX + 30, 310, title);
   }
 
   createCanyonZone(startX, zoneWidth) {
@@ -219,11 +283,7 @@ export class DesertScene extends Phaser.Scene {
     canyon.closePath();
     canyon.fillPath();
 
-    this.add.text(startX + 30, 310, "CAÑÓN", {
-      fontSize: "18px",
-      color: "#ffffff",
-      backgroundColor: "#000000"
-    }).setPadding(6);
+    this.zoneLabel(startX + 30, 310, "CAÑÓN");
   }
 
   createRuinsZone(startX, zoneWidth) {
@@ -238,11 +298,7 @@ export class DesertScene extends Phaser.Scene {
     ruins.fillRect(startX + 110, 210, 50, 12);
     ruins.fillRect(startX + 530, 170, 70, 12);
 
-    this.add.text(startX + 30, 310, "RUINAS", {
-      fontSize: "18px",
-      color: "#ffffff",
-      backgroundColor: "#000000"
-    }).setPadding(6);
+    this.zoneLabel(startX + 30, 310, "RUINAS");
   }
 
   createFinalZone(startX, zoneWidth) {
@@ -261,11 +317,7 @@ export class DesertScene extends Phaser.Scene {
       358
     );
 
-    this.add.text(startX + 30, 310, "ZONA FINAL", {
-      fontSize: "18px",
-      color: "#ffffff",
-      backgroundColor: "#000000"
-    }).setPadding(6);
+    this.zoneLabel(startX + 30, 310, "ZONA FINAL");
   }
 
   createPlatform(x, y, width) {
@@ -296,13 +348,24 @@ export class DesertScene extends Phaser.Scene {
   }
 
   update(time, delta) {
-    if (Phaser.Input.Keyboard.JustDown(this.hoodKey)) {
+    const escPressed = Phaser.Input.Keyboard.JustDown(this.escape);
+
+    if (escPressed && performance.now() > this.ignoreEscUntil) {
+      this.openPause();
+    }
+
+    const hoodTap = this.touchControls.consumeHood();
+    const maskTap = this.touchControls.consumeMask();
+
+    if (Phaser.Input.Keyboard.JustDown(this.hoodKey) || hoodTap) {
       this.hood = !this.hood;
     }
 
-    if (Phaser.Input.Keyboard.JustDown(this.maskKey)) {
+    if (Phaser.Input.Keyboard.JustDown(this.maskKey) || maskTap) {
       this.mask = !this.mask;
     }
+
+    this.touchControls.setToggles(this.hood, this.mask);
 
     const body = this.player.body;
     const dt = delta / 1000;
@@ -381,10 +444,6 @@ export class DesertScene extends Phaser.Scene {
       this.playHero("walk");
     } else {
       this.playHero("idle");
-    }
-
-    if (Phaser.Input.Keyboard.JustDown(this.escape)) {
-      this.scene.start("MenuScene");
     }
   }
   }
