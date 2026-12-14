@@ -6,13 +6,13 @@ export class MenuScene extends Phaser.Scene {
   create() {
     this.cameras.main.setBackgroundColor("#090912");
 
-    this.add.text(400, 70, "THEMEX PRUEBAS", {
+    this.add.text(400, 70, "THEMEX", {
       fontSize: "38px",
       color: "#ffffff"
     }).setOrigin(0.5);
 
     this.createButton(400, 145, "JUGAR", () => {
-      this.scene.start("LoadingScene");
+      this.scene.start("LoadingScene", { next: "DesertScene" });
     });
 
     this.createButton(400, 215, "CONTROLES", () => {
@@ -93,12 +93,12 @@ export class MenuScene extends Phaser.Scene {
     const text = this.add.text(
       400,
       230,
-      "← / →  Movimiento\n↑ / ESPACIO  Saltar\nESC  Volver al menú",
+      "← / →  Movimiento\n↑ / ESPACIO  Saltar\nH  Capucha\nM  Máscara\nESC  Volver al menú",
       {
-        fontSize: "20px",
+        fontSize: "18px",
         align: "center",
         color: "#ffffff",
-        lineSpacing: 10
+        lineSpacing: 6
       }
     ).setOrigin(0.5);
 
@@ -255,24 +255,31 @@ export class MenuScene extends Phaser.Scene {
       400,
       225,
       520,
-      260,
+      300,
       0x171728,
       0.96
     ).setStrokeStyle(3, 0xffffff);
 
-    const title = this.add.text(400, 125, "SELECCIÓN DE BIOMAS", {
+    panel.setInteractive();
+
+    const title = this.add.text(400, 110, "SELECCIÓN DE BIOMAS", {
       fontSize: "28px",
       color: "#ffffff"
     }).setOrigin(0.5);
 
-    const desert = this.createButton(400, 200, "DESIERTO", () => {
+    const desert = this.createButton(400, 170, "DESIERTO", () => {
       this.clearPanel();
-      this.scene.start("LoadingScene");
+      this.scene.start("LoadingScene", { next: "DesertScene" });
+    });
+
+    const grand = this.createButton(400, 230, "DESIERTO GRANDE", () => {
+      this.clearPanel();
+      this.scene.start("LoadingScene", { next: "DesertGrandScene" });
     });
 
     const locked = this.add.text(
       400,
-      275,
+      285,
       "BOSQUE — Próximamente",
       {
         fontSize: "19px",
@@ -280,7 +287,7 @@ export class MenuScene extends Phaser.Scene {
       }
     ).setOrigin(0.5);
 
-    const close = this.createButton(400, 345, "CERRAR", () => {
+    const close = this.createButton(400, 340, "CERRAR", () => {
       this.clearPanel();
     });
 
@@ -289,6 +296,8 @@ export class MenuScene extends Phaser.Scene {
       title,
       desert.button,
       desert.text,
+      grand.button,
+      grand.text,
       locked,
       close.button,
       close.text
@@ -348,6 +357,10 @@ export class LoadingScene extends Phaser.Scene {
     super("LoadingScene");
   }
 
+  init(data) {
+    this.nextScene = (data && data.next) || "DesertScene";
+  }
+
   create() {
     this.cameras.main.setBackgroundColor("#000000");
 
@@ -365,12 +378,12 @@ export class LoadingScene extends Phaser.Scene {
     ).setStrokeStyle(3, 0xffffff);
 
     const bar = this.add.rectangle(
-      190,
+      195,
       260,
       0,
       30,
       0xffffff
-    );
+    ).setOrigin(0, 0.5);
 
     this.tweens.add({
       targets: bar,
@@ -378,7 +391,7 @@ export class LoadingScene extends Phaser.Scene {
       duration: 3000,
       ease: "Linear",
       onComplete: () => {
-        this.scene.start("DesertScene");
+        this.scene.start(this.nextScene);
       }
     });
   }
