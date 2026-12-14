@@ -6,6 +6,8 @@ import { generateWorld, zoneAt, zoneRect, ZONE_NAMES } from "./world-gen.js";
 import { createWorldTextures } from "./world-art.js";
 
 const SPEED = 200;
+const RUN_SPEED = 290;
+const RUN_AFTER = 900; // ms caminando seguido antes de empezar a correr
 const HERO_FEET = { w: 22, h: 14, offX: 21, offY: 96 };
 
 const GROUND_KEYS = [
@@ -40,6 +42,8 @@ export class DesertScene extends Phaser.Scene {
     this.activeCheckpoint = -1;
     this.hurtUntil = 0;
     this.facing = "down";
+    this.busyUntil = 0;
+    this.moveTime = 0;
     this.gradeColor = GRADE[0];
 
     this.world = generateWorld(this.cfg);
@@ -93,6 +97,7 @@ export class DesertScene extends Phaser.Scene {
     this.escape = this.input.keyboard.addKey(keys.ESC);
     this.hoodKey = this.input.keyboard.addKey(keys.H);
     this.maskKey = this.input.keyboard.addKey(keys.M);
+    this.shiftKey = this.input.keyboard.addKey(keys.SHIFT);
   }
 
   registerPauseHooks() {
@@ -224,7 +229,7 @@ export class DesertScene extends Phaser.Scene {
       start.x,
       start.y - 54,
       "hero_sheet",
-      "down_idle"
+      "down_idle_0"
     );
 
     const body = this.player.body;
@@ -243,7 +248,7 @@ export class DesertScene extends Phaser.Scene {
   checkHeroTexture() {
     const tex = this.textures.exists("hero_sheet") && this.textures.get("hero_sheet");
 
-    if (tex && tex.has("down_idle")) return;
+    if (tex && tex.has("down_idle_0")) return;
 
     neonText(this, 400, 400, "ERROR: usa el hero-sprites.js de texto (sin hero-sheet)", 13)
       .setScrollFactor(0)
@@ -254,11 +259,26 @@ export class DesertScene extends Phaser.Scene {
     this.player.anims.play(`hero_${this.facing}_${name}`, true);
   }
 
-  respawnPlayer() {
-    this.player.setPosition(this.respawn.x, this.respawn.y - 54);
+  // Acción que bloquea el movimiento unos instantes (daño, agacharse)
+  startAction(name, ms) {
+    this.busyUntil = this.time.now + ms;
+    this.moveTime = 0;
     this.player.body.setVelocity(0, 0);
-    this.cameras.main.flash(260, 120, 20, 0);
-    this.hurtUntil = this.time.now + 600;
+    this.player.anims.play(`hero_${this.facing}_${name}`, false);
+  }
+
+  respawnPlayer() {
+    this.hurtUntil = this.time.now + 1200;
+    this.startAction("hurt", 420);
+    this.player.setTint(0xff7777);
+
+    this.time.delayedCall(420, () => {
+      this.player.clearTint();
+      this.player.setPosition(this.respawn.x, this.respawn.y - 54);
+      this.player.body.setVelocity(0, 0);
+      this.cameras.main.flash(260, 120, 20, 0);
+      this.hurtUntil = this.time.now + 600;
+    });
   }
 
   // ---------- Atmósfera ----------
@@ -451,6 +471,7 @@ export class DesertScene extends Phaser.Scene {
       this.respawn = { x: cp.x, y: cp.y };
       SaveGame.write(this.getSaveData());
       this.showBanner("PUNTO DE CONTROL", 22, 150, 1200);
+      this.startAction("pickup", 520);
     } else {
       this.activeCheckpoint = Math.max(this.activeCheckpoint, index);
     }
@@ -459,7 +480,8 @@ export class DesertScene extends Phaser.Scene {
   finishLevel() {
     this.finished = true;
     this.player.body.setVelocity(0, 0);
-    this.playHero("idle");
+    this.facing = "down";
+    this.player.anims.play("hero_down_win", true);
 
     SaveGame.clear();
 
@@ -501,8 +523,15 @@ export class DesertScene extends Phaser.Scene {
     this.touchControls.setToggles(this.hood, this.mask);
   }
 
-  movePlayer() {
+  movePlayer(time, delta) {
     const body = this.player.body;
+
+    // Durante daño o agacharse no se puede mover
+    if (this.time.now < this.busyUntil) {
+      body.setVelocity(0, 0);
+      return;
+    }
+
     const touch = this.touchControls.pressed;
     const on = (...flags) => (flags.some(Boolean) ? 1 : 0);
 
@@ -513,30 +542,38 @@ export class DesertScene extends Phaser.Scene {
       on(this.cursors.up.isDown, this.wasd.up.isDown, touch.up);
 
     const len = Math.hypot(dx, dy);
+    const moving = len > 0;
 
-    if (len > 0) {
+    if (moving) {
       dx /= len;
       dy /= len;
+      this.moveTime += delta;
+    } else {
+      this.moveTime = 0;
     }
 
-    body.setVelocity(dx * SPEED, dy * SPEED);
+    // Correr: Shift o después de caminar seguido un rato
+    const running = moving && (this.shiftKey.isDown || this.moveTime > RUN_AFTER);
+    const speed = running ? RUN_SPEED : SPEED;
 
-    if (dx !== 0) {
-      this.facing = "right";
-      this.player.setFlipX(dx < 0);
-    } else if (dy !== 0) {
-      this.facing = dy < 0 ? "up" : "down";
-      this.player.setFlipX(false);
+    body.setVelocity(dx * speed, dy * speed);
+
+    if (moving) {
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        this.facing = dx < 0 ? "left" : "right";
+      } else {
+        this.facing = dy < 0 ? "up" : "down";
+      }
     }
 
-    this.playHero(len > 0 ? "walk" : "idle");
+    this.playHero(moving ? (running ? "run" : "walk") : "idle");
   }
 
   update(time, delta) {
     if (this.finished) return;
 
     this.handleMenuInput();
-    this.movePlayer();
+    this.movePlayer(time, delta);
 
     const body = this.player.body;
     const fx = this.player.x;
@@ -574,7 +611,7 @@ export class DesertScene extends Phaser.Scene {
     });
 
     // Zonas de peligro
-    if (time > this.hurtUntil) {
+    if (this.time.now > this.hurtUntil) {
       for (const p of this.pools) {
         const nx = (fx - p.x) / (p.rx * 0.85);
         const ny = (fy - p.y) / (p.ry * 0.85);
@@ -595,4 +632,4 @@ export class DesertScene extends Phaser.Scene {
     const m = this.mini;
     this.dot.setPosition(m.mx + fx * m.k, m.my + fy * m.k);
   }
-      }
+        }
