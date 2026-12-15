@@ -188,7 +188,16 @@ function pillar(c, x, top, base, col) {
   R(c, x - 14, top, 28, base - top, col);
   R(c, x - 20, top, 40, 10, "#d8d2c0");
   R(c, x - 20, base - 10, 40, 10, "#d8d2c0");
-  R(c, x - 14, top + 10, 5, base - top
+    R(c, x - 14, top + 10, 5, base - top - 20, "rgba(255,255,255,0.18)");
+  R(c, x + 9, top + 10, 5, base - top - 20, "rgba(0,0,0,0.25)");
+}
+
+// Cruz sencilla
+function crossSign(c, cx, cy, s, col) {
+  R(c, cx - 5 * s, cy - 20 * s, 10 * s, 40 * s, col);
+  R(c, cx - 14 * s, cy - 10 * s, 28 * s, 9 * s, col);
+}
+
 
     
 function building(c, W, H, o) {
