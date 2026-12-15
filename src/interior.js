@@ -1,16 +1,16 @@
-// Interiores explorables con varias salas, puertas internas y llaves.
+// Interiores explorables con varias salas, puertas internas, llaves y objetos clave.
 import { TouchControls } from "./touch-controls.js";
 import { neonText } from "./ui-theme.js";
 import { createInteriorTextures, FURN } from "./interior-art.js";
 import { PARTY_NAME } from "./city-art.js";
 
-const WALL = 190; // alto de la pared del fondo
+const WALL = 190;
 const SPEED = 190;
 const RUN_SPEED = 270;
 const RUN_AFTER = 900;
 const HERO_FEET = { w: 22, h: 14, offX: 21, offY: 96 };
 
-// ---------- Datos de los interiores de una sola sala (los de siempre) ----------
+// ---------- Interiores de una sola sala (los de siempre) ----------
 const ROOMS = {
   house: {
     w: 1000, h: 720, floor: "int_wood", ft: 0xb89a7a, wt: 0xcdb89a,
@@ -42,7 +42,6 @@ const ROOMS = {
   }
 };
 
-// [objeto, x, y] como fracción del suelo (0 a 1)
 const LAYOUT = {
   house: [
     ["rug", 0.74, 0.7], ["shelf", 0.1, 0.12], ["fridge", 0.24, 0.12], ["counter", 0.42, 0.12],
@@ -102,8 +101,6 @@ const LOOT = {
 };
 
 // ---------- Puertas ----------
-// side "bottom": puerta de abajo. side "top": puerta en la pared del fondo.
-// to: sala destino (null = salir al mapa). need: marca que hace falta tener.
 const EXIT = { side: "bottom", fx: 0.5, to: null };
 const back = to => ({ side: "bottom", fx: 0.5, to });
 const up = (fx, to, label, extra = {}) => ({ side: "top", fx, to, label, ...extra });
@@ -120,7 +117,18 @@ const legacy = kind => ({
 
 const single = room => ({ start: "main", rooms: { main: { doors: [EXIT], ...room } } });
 
-// ---------- Variantes de casa (cada casa del mapa siempre usa la misma) ----------
+// ---------- Estilos de suelo y pared ----------
+const HOSP = { floor: "int_floor", ft: 0xdfe9ee, wt: 0xcfe0e6 };
+const NEX = { floor: "int_floor", ft: 0x55606e, wt: 0x4b5563 };
+const LABF = { floor: "int_floor", ft: 0x44525e, wt: 0x2c3640 };
+const MIL = { floor: "int_floor", ft: 0x5c5c48, wt: 0x6a6a52 };
+const CIV = { floor: "int_floor", ft: 0x8a8478, wt: 0x9a9284 };
+const SCRAP = { floor: "int_floor", ft: 0x6a5a48, wt: 0x7a6a54 };
+const CAVE = { floor: "int_floor", ft: 0x4a4540, wt: 0x34302c };
+const WOOD = { floor: "int_wood", ft: 0xb89a7a, wt: 0xcdb89a };
+const LAZ = { floor: "int_floor", ft: 0x5a7080, wt: 0x44525e };
+
+// ---------- Variantes de casa ----------
 const HOUSE_B = single({
   ...ROOMS.house, w: 800, h: 620, name: "APARTAMENTO", lore: "UN SOLO PLATO EN EL FREGADERO",
   layout: [
@@ -154,9 +162,7 @@ const HOUSE_D = single({
   loot: [[0.06, 0.5], [0.94, 0.5], [0.55, 0.94]]
 });
 
-// ---------- Hospital Cívico-Militar (3 salas) ----------
-const HOSP = { floor: "int_floor", ft: 0xdfe9ee, wt: 0xcfe0e6 };
-
+// ---------- Hospital Cívico-Militar (4 chips) ----------
 const HOSPITAL = {
   start: "lobby",
   rooms: {
@@ -188,7 +194,7 @@ const HOSPITAL = {
       doors: [back("lobby")]
     },
     militar: {
-      floor: "int_floor", ft: 0x5c5c48, wt: 0x6a6a52, w: 1200, h: 800,
+      ...MIL, w: 1200, h: 800,
       name: "ALA MILITAR", lore: "ORDEN 14: EVACUAR PRIMERO AL PERSONAL ARMADO",
       layout: [
         ["bunk", 0.14, 0.3], ["bunk", 0.14, 0.58], ["bunk", 0.34, 0.3], ["bunk", 0.34, 0.58],
@@ -202,10 +208,7 @@ const HOSPITAL = {
   }
 };
 
-// ---------- Oficinas centrales de Nexara (con laboratorio secreto) ----------
-const NEX = { floor: "int_floor", ft: 0x55606e, wt: 0x4b5563 };
-const LABF = { floor: "int_floor", ft: 0x44525e, wt: 0x2c3640 };
-
+// ---------- Oficinas de Nexara con laboratorio secreto (7 chips) ----------
 const NEXARA = {
   start: "lobby",
   rooms: {
@@ -290,7 +293,434 @@ const NEXARA = {
   }
 };
 
+// ---------- Banco (3 chips) ----------
+const BANK = {
+  start: "hall",
+  rooms: {
+    hall: {
+      ...CIV, w: 1200, h: 780,
+      name: "BANCO CENTRAL", lore: "LAS FILAS SIGUEN EN PIE, SIN NADIE",
+      layout: [
+        ["counter_shop", 0.3, 0.3], ["counter_shop", 0.7, 0.3], ["bench", 0.2, 0.7],
+        ["bench", 0.5, 0.7], ["bench", 0.8, 0.7], ["plant", 0.06, 0.92], ["plant", 0.94, 0.92]
+      ],
+      deco: [["int_poster", 0.5]],
+      loot: [[0.06, 0.55]],
+      doors: [
+        EXIT, up(0.2, "oficinas", "OFICINAS"),
+        up(0.8, "boveda", "BÓVEDA", {
+          need: "key_bank", tint: 0xe8c23a, lock: "BÓVEDA CERRADA\nFALTA LA LLAVE DEL GERENTE"
+        })
+      ]
+    },
+    oficinas: {
+      ...CIV, w: 1000, h: 700,
+      name: "OFICINAS DEL BANCO", lore: "CUENTAS CONGELADAS UN DÍA ANTES DEL ATAQUE",
+      layout: [
+        ["desk", 0.3, 0.5], ["desk", 0.7, 0.5], ["cabinet", 0.1, 0.12], ["cabinet", 0.2, 0.12],
+        ["terminal", 0.6, 0.12], ["plant", 0.94, 0.9]
+      ],
+      deco: [["int_window", 0.5]],
+      loot: [[0.06, 0.7]],
+      items: [{ id: "key_bank", fx: 0.9, fy: 0.3, msg: "LLAVE DE LA BÓVEDA OBTENIDA" }],
+      doors: [back("hall")]
+    },
+    boveda: {
+      ...LABF, w: 900, h: 640,
+      name: "BÓVEDA", lore: "LAS CAJAS YA FUERON ABIERTAS DESDE ADENTRO",
+      layout: [
+        ["safe", 0.12, 0.12], ["safe", 0.3, 0.12], ["safe", 0.5, 0.12], ["safe", 0.7, 0.12],
+        ["safe", 0.88, 0.12], ["crate", 0.2, 0.7], ["crate", 0.8, 0.7]
+      ],
+      deco: [],
+      loot: [[0.5, 0.6]],
+      doors: [back("hall")]
+    }
+  }
+};
+
+// ---------- Cuartel de la ciudad (3 chips) ----------
+const BARRACKS = {
+  start: "dorm",
+  rooms: {
+    dorm: {
+      ...MIL, w: 1200, h: 780,
+      name: "CUARTEL DE METRÓPOLIS", lore: "LAS CAMAS SIGUEN HECHAS. NADIE SE LLEVÓ NADA",
+      layout: [
+        ["bunk", 0.12, 0.3], ["bunk", 0.12, 0.6], ["bunk", 0.32, 0.3], ["bunk", 0.32, 0.6],
+        ["locker", 0.6, 0.12], ["locker", 0.7, 0.12], ["table", 0.7, 0.7], ["chair", 0.6, 0.74],
+        ["chair", 0.8, 0.74]
+      ],
+      deco: [["int_poster", 0.3], ["int_poster", 0.7]],
+      loot: [[0.94, 0.9]],
+      doors: [EXIT, up(0.25, "armeria", "ARMERÍA"), up(0.75, "radio", "RADIO")]
+    },
+    armeria: {
+      ...MIL, w: 1000, h: 700,
+      name: "ARMERÍA", lore: "LOS SOPORTES ESTÁN VACÍOS",
+      layout: [
+        ["gun_rack", 0.15, 0.12], ["gun_rack", 0.35, 0.12], ["gun_rack", 0.55, 0.12],
+        ["locker", 0.78, 0.12], ["locker", 0.88, 0.12], ["crate", 0.2, 0.7], ["crate", 0.3, 0.7],
+        ["barrel", 0.85, 0.8]
+      ],
+      deco: [],
+      loot: [[0.6, 0.7]],
+      doors: [back("dorm")]
+    },
+    radio: {
+      ...MIL, w: 1000, h: 700,
+      name: "SALA DE RADIO", lore: "LA ÚLTIMA TRANSMISIÓN PEDÍA REFUERZOS AL NORTE",
+      layout: [
+        ["radio", 0.2, 0.12], ["terminal", 0.4, 0.12], ["terminal", 0.6, 0.12], ["rack_i", 0.9, 0.12],
+        ["desk", 0.5, 0.6], ["chair", 0.4, 0.68]
+      ],
+      deco: [["int_poster", 0.8]],
+      loot: [[0.08, 0.8]],
+      doors: [back("dorm")]
+    }
+  }
+};
+
+// ---------- Comisaría (3 chips) ----------
+const POLICE = {
+  start: "oficina",
+  rooms: {
+    oficina: {
+      ...CIV, w: 1100, h: 760,
+      name: "COMISARÍA", lore: "EXPEDIENTES SOBRE PERSONAS QUE DESAPARECIERON ANTES DEL ATAQUE",
+      layout: [
+        ["desk", 0.3, 0.5], ["desk", 0.7, 0.5], ["cabinet", 0.08, 0.12], ["cabinet", 0.18, 0.12],
+        ["terminal", 0.5, 0.12], ["bench", 0.12, 0.88]
+      ],
+      deco: [["int_poster", 0.75]],
+      loot: [[0.92, 0.85]],
+      doors: [EXIT, up(0.5, "celdas", "CELDAS")]
+    },
+    celdas: {
+      ...LABF, w: 1100, h: 700,
+      name: "CELDAS", lore: "UNA DE LAS CELDAS ESTÁ ABIERTA DESDE ADENTRO",
+      layout: [
+        ["cell", 0.14, 0.12], ["cell", 0.38, 0.12], ["cell", 0.62, 0.12], ["cell", 0.86, 0.12],
+        ["bench", 0.5, 0.7]
+      ],
+      deco: [],
+      loot: [[0.14, 0.7], [0.88, 0.7]],
+      doors: [back("oficina")]
+    }
+  }
+};
+
+// ---------- Desierto: gasolinera, motel e iglesia del pueblo fantasma ----------
+const GAS = single({
+  ...CIV, w: 1000, h: 680, name: "GASOLINERA", lore: "EL ÚLTIMO CLIENTE DEJÓ LA CAJA ABIERTA",
+  layout: [
+    ["shelf_goods", 0.15, 0.1], ["shelf_goods", 0.4, 0.1], ["fridge", 0.7, 0.12],
+    ["counter_shop", 0.5, 0.55], ["crate", 0.1, 0.88], ["barrel", 0.92, 0.85]
+  ],
+  deco: [["int_poster", 0.85]],
+  loot: [[0.06, 0.55], [0.9, 0.5]]
+});
+
+const MOTEL = {
+  start: "lobby",
+  rooms: {
+    lobby: {
+      ...WOOD, w: 900, h: 620,
+      name: "MOTEL DEL CAMINO", lore: "EL LIBRO DE HUÉSPEDES TERMINA CON UNA FIRMA SIN NOMBRE",
+      layout: [
+        ["desk", 0.5, 0.35], ["sofa", 0.2, 0.8], ["plant", 0.92, 0.9], ["lamp", 0.08, 0.14]
+      ],
+      deco: [["int_window", 0.25], ["int_poster", 0.75]],
+      loot: [[0.9, 0.55]],
+      doors: [EXIT, up(0.5, "cuarto", "HABITACIÓN 6")]
+    },
+    cuarto: {
+      ...WOOD, w: 800, h: 580,
+      name: "HABITACIÓN 6", lore: "LA CAMA ESTÁ HECHA Y HAY UNA MALETA CERRADA",
+      layout: [
+        ["bed", 0.2, 0.18], ["tv", 0.7, 0.2], ["table", 0.6, 0.65], ["chair", 0.5, 0.7],
+        ["lamp", 0.92, 0.14]
+      ],
+      deco: [["int_window", 0.5]],
+      loot: [[0.08, 0.85]],
+      doors: [back("lobby")]
+    }
+  }
+};
+
+const CHURCH = single({
+  ...WOOD, w: 1000, h: 760, name: "IGLESIA", lore: "ALGUIEN SIGUE ENCENDIENDO VELAS",
+  layout: [
+    ["altar", 0.5, 0.14], ["pew", 0.28, 0.4], ["pew", 0.72, 0.4], ["pew", 0.28, 0.62],
+    ["pew", 0.72, 0.62], ["pew", 0.28, 0.84], ["pew", 0.72, 0.84], ["plant", 0.06, 0.15],
+    ["plant", 0.94, 0.15]
+  ],
+  deco: [["int_window", 0.2], ["int_cross", 0.5], ["int_window", 0.8]],
+  loot: [[0.06, 0.6], [0.94, 0.6]]
+});
+
+// ---------- Desierto: cuartel militar destruido (5 chips, obligatorio) ----------
+const MILBASE = {
+  start: "barracones",
+  rooms: {
+    barracones: {
+      ...MIL, w: 1400, h: 820,
+      name: "CUARTEL 7 - DESTRUIDO", lore: "LA EXPLOSIÓN VINO DESDE ADENTRO",
+      layout: [
+        ["bunk", 0.1, 0.3], ["bunk", 0.1, 0.6], ["bunk", 0.3, 0.3], ["locker", 0.5, 0.12],
+        ["locker", 0.6, 0.12], ["crate", 0.8, 0.5], ["crate", 0.88, 0.5], ["barrel", 0.9, 0.85],
+        ["table", 0.6, 0.75]
+      ],
+      deco: [["int_poster", 0.25], ["int_poster", 0.75]],
+      loot: [[0.06, 0.92]],
+      doors: [
+        EXIT, up(0.2, "armeria", "ARMERÍA"), up(0.5, "mando", "MANDO"),
+        up(0.8, "sotano", "SÓTANO", {
+          need: "card_mil", tint: 0xd63b3b, lock: "SÓTANO SELLADO\nREQUIERE TARJETA MILITAR"
+        })
+      ]
+    },
+    armeria: {
+      ...MIL, w: 1000, h: 700,
+      name: "ARMERÍA", lore: "TODO ESTÁ QUEMADO MENOS UNA TARJETA",
+      layout: [
+        ["gun_rack", 0.15, 0.12], ["gun_rack", 0.35, 0.12], ["locker", 0.78, 0.12],
+        ["locker", 0.88, 0.12], ["crate", 0.2, 0.7], ["barrel", 0.85, 0.8]
+      ],
+      deco: [],
+      loot: [[0.5, 0.7]],
+      items: [{ id: "card_mil", fx: 0.5, fy: 0.4, msg: "TARJETA MILITAR OBTENIDA" }],
+      doors: [back("barracones")]
+    },
+    mando: {
+      ...MIL, w: 1200, h: 760,
+      name: "SALA DE MANDO", lore: "EL REGISTRO DICE: EL CAÑÓN NO DEBE ABRIRSE",
+      layout: [
+        ["terminal", 0.2, 0.1], ["terminal", 0.4, 0.1], ["radio", 0.6, 0.12], ["rack_i", 0.9, 0.12],
+        ["desk", 0.5, 0.55], ["chair", 0.4, 0.62], ["table", 0.2, 0.8]
+      ],
+      deco: [["int_poster", 0.8]],
+      loot: [[0.06, 0.5], [0.94, 0.8]],
+      doors: [back("barracones")]
+    },
+    sotano: {
+      ...LABF, w: 1200, h: 720,
+      name: "SÓTANO DE CONTROL", lore: "UNA PALANCA ABRE LA COMPUERTA DEL CAÑÓN",
+      layout: [
+        ["generator", 0.2, 0.2], ["rack_i", 0.8, 0.12], ["rack_i", 0.9, 0.12], ["terminal", 0.5, 0.12],
+        ["crate", 0.15, 0.8], ["crate", 0.85, 0.8]
+      ],
+      deco: [],
+      loot: [[0.5, 0.8]],
+      items: [{ id: "mil_open", fx: 0.5, fy: 0.45, msg: "COMPUERTA DEL CAÑÓN DESBLOQUEADA" }],
+      doors: [back("barracones")]
+    }
+  }
+};
+
+// ---------- Cañón: ciudad de supervivientes ----------
+const CANTINA = single({
+  ...SCRAP, w: 1000, h: 700, name: "CANTINA DE CHATARRA", lore: "AQUÍ SE CUENTAN LOS RUMORES DEL CAÑÓN",
+  layout: [
+    ["counter", 0.3, 0.14], ["barrel", 0.1, 0.14], ["table", 0.3, 0.6], ["chair", 0.2, 0.64],
+    ["chair", 0.4, 0.64], ["table", 0.72, 0.6], ["chair", 0.62, 0.64], ["chair", 0.82, 0.64]
+  ],
+  deco: [["int_poster", 0.75]],
+  loot: [[0.06, 0.9], [0.94, 0.9]]
+});
+
+const DRONESH = single({
+  ...SCRAP, w: 1200, h: 780, name: "TALLER DE DRONES", lore: "REPARAN DRONES CAÍDOS PARA VENDERLOS",
+  layout: [
+    ["workbench", 0.14, 0.1], ["workbench", 0.38, 0.1], ["locker", 0.62, 0.1], ["rack_i", 0.9, 0.12],
+    ["car_lift", 0.5, 0.6], ["toolbox", 0.2, 0.6], ["crate", 0.08, 0.9], ["barrel", 0.92, 0.88]
+  ],
+  deco: [["int_poster", 0.75]],
+  loot: [[0.06, 0.5], [0.94, 0.5]]
+});
+
+const ASAMBLEA = single({
+  ...SCRAP, w: 1000, h: 700, name: "SALÓN DE ASAMBLEA", lore: "LOS SUPERVIVIENTES DECIDEN AQUÍ CON QUIÉN HABLAR",
+  layout: [
+    ["table", 0.5, 0.4], ["bench", 0.2, 0.7], ["bench", 0.5, 0.78], ["bench", 0.8, 0.7],
+    ["shelf", 0.1, 0.12], ["radio", 0.85, 0.14]
+  ],
+  deco: [["int_poster", 0.4], ["int_poster", 0.6]],
+  loot: [[0.06, 0.6], [0.94, 0.6]]
+});
+
+// ---------- Cañón: saqueadores ----------
+const RAID_HQ = {
+  start: "main",
+  rooms: {
+    main: {
+      ...SCRAP, w: 1200, h: 780,
+      name: "CUARTEL DE LOS SAQUEADORES", lore: "ESTE BANDO NO SIGUE A NADIE, SOLO COMPRA Y VENDE",
+      layout: [
+        ["bunk", 0.12, 0.3], ["bunk", 0.12, 0.6], ["table", 0.5, 0.5], ["chair", 0.4, 0.55],
+        ["chair", 0.6, 0.55], ["crate", 0.82, 0.2], ["crate", 0.9, 0.2], ["barrel", 0.9, 0.8]
+      ],
+      deco: [["int_poster", 0.5]],
+      loot: [[0.06, 0.92]],
+      doors: [EXIT, up(0.5, "almacen", "ALMACÉN")]
+    },
+    almacen: {
+      ...SCRAP, w: 1100, h: 700,
+      name: "ALMACÉN DE BOTÍN", lore: "PIEZAS DE MISILES, DRONES Y MÁS",
+      layout: [
+        ["shelf", 0.12, 0.12], ["shelf", 0.32, 0.12], ["shelf", 0.52, 0.12], ["crate", 0.8, 0.2],
+        ["crate", 0.88, 0.2], ["barrel", 0.2, 0.8], ["barrel", 0.8, 0.8]
+      ],
+      deco: [],
+      loot: [[0.06, 0.5], [0.94, 0.5]],
+      doors: [back("main")]
+    }
+  }
+};
+
+const MARKET = single({
+  ...SCRAP, w: 1400, h: 800, name: "MERCADO EXÓTICO", lore: "AQUÍ TODO ESTÁ PERMITIDO",
+  layout: [
+    ["stall", 0.1, 0.14], ["stall", 0.3, 0.14], ["stall", 0.5, 0.14], ["stall", 0.7, 0.14],
+    ["stall", 0.9, 0.14], ["stall", 0.2, 0.55], ["stall", 0.8, 0.55], ["crate", 0.5, 0.65],
+    ["barrel", 0.06, 0.9], ["barrel", 0.94, 0.9]
+  ],
+  deco: [["int_poster", 0.3], ["int_poster", 0.7]],
+  loot: [[0.06, 0.55], [0.94, 0.55], [0.5, 0.92]]
+});
+
+const CAVE_DEF = single({
+  ...CAVE, w: 1000, h: 700, name: "CUEVA REFUGIO", lore: "ALGUIEN VIVIÓ AQUÍ HASTA HACE POCO",
+  layout: [
+    ["bunk", 0.15, 0.2], ["crate", 0.4, 0.15], ["barrel", 0.5, 0.15], ["table", 0.7, 0.6],
+    ["chair", 0.6, 0.65], ["lamp", 0.9, 0.2]
+  ],
+  deco: [],
+  loot: [[0.08, 0.85], [0.92, 0.5]]
+});
+
+const BUNKER_RAID = single({
+  ...MIL, w: 900, h: 620, name: "PUESTO 9 - SATÉLITE", lore: "LOS SAQUEADORES USAN LA RADIO COMO PUESTO AVANZADO",
+  layout: [
+    ["bunk", 0.14, 0.14], ["radio", 0.72, 0.14], ["locker", 0.9, 0.12], ["table", 0.5, 0.58],
+    ["chair", 0.38, 0.62], ["crate", 0.12, 0.88], ["crate", 0.2, 0.88], ["crate", 0.3, 0.88],
+    ["barrel", 0.9, 0.84]
+  ],
+  deco: [["int_poster", 0.5]],
+  loot: [[0.06, 0.5], [0.94, 0.4], [0.7, 0.9]]
+});
+
+// ---------- Ruinas: Lázaro-3 con seis alas (6 chips) ----------
+const LAZARO = {
+  start: "ingreso",
+  rooms: {
+    ingreso: {
+      ...LAZ, w: 1200, h: 760,
+      name: "LÁZARO-3 - INGRESO", lore: "BIENVENIDO. SU ESTANCIA FUE REGISTRADA",
+      layout: [
+        ["desk", 0.5, 0.45], ["terminal", 0.2, 0.12], ["terminal", 0.8, 0.12], ["plant", 0.08, 0.9],
+        ["plant", 0.92, 0.9], ["bench", 0.2, 0.8]
+      ],
+      deco: [["int_poster", 0.5]],
+      loot: [[0.94, 0.5]],
+      doors: [EXIT, up(0.25, "investigacion", "INVESTIGACIÓN"), up(0.75, "dormitorios", "DORMITORIOS")]
+    },
+    investigacion: {
+      ...LAZ, w: 1400, h: 800,
+      name: "ALA DE INVESTIGACIÓN", lore: "NOTAS SOBRE EL SUJETO 07",
+      layout: [
+        ["desk", 0.2, 0.5], ["desk", 0.5, 0.5], ["desk", 0.8, 0.5], ["rack_i", 0.06, 0.2],
+        ["terminal", 0.3, 0.12], ["terminal", 0.7, 0.12], ["cabinet", 0.92, 0.2]
+      ],
+      deco: [],
+      loot: [[0.5, 0.88]],
+      doors: [back("ingreso"), up(0.25, "capsulas", "CÁPSULAS"), up(0.75, "servidores", "SERVIDORES")]
+    },
+    capsulas: {
+      ...LABF, w: 1400, h: 800,
+      name: "SALA DE CÁPSULAS", lore: "LA CÁPSULA 07 ESTÁ ABIERTA POR DENTRO",
+      layout: [
+        ["capsule_i", 0.1, 0.14], ["capsule_i", 0.24, 0.14], ["capsule_i", 0.38, 0.14],
+        ["capsule_i", 0.52, 0.14], ["capsule_i", 0.66, 0.14], ["capsule_i", 0.8, 0.14],
+        ["capsule_i", 0.94, 0.14], ["desk", 0.3, 0.65], ["rack_i", 0.9, 0.6]
+      ],
+      deco: [],
+      loot: [[0.08, 0.9]],
+      items: [{ id: "card_lazaro", fx: 0.6, fy: 0.65, msg: "TARJETA DE LÁZARO-3 OBTENIDA" }],
+      doors: [back("investigacion")]
+    },
+    dormitorios: {
+      ...LAZ, w: 1200, h: 760,
+      name: "DORMITORIOS INFANTILES", lore: "DIBUJOS PEGADOS EN LA PARED. TODOS TIENEN UN NÚMERO",
+      layout: [
+        ["bunk", 0.12, 0.25], ["bunk", 0.12, 0.55], ["bunk", 0.34, 0.25], ["bunk", 0.34, 0.55],
+        ["rug", 0.7, 0.6], ["table", 0.75, 0.4], ["chair", 0.65, 0.45], ["plant", 0.94, 0.9]
+      ],
+      deco: [["int_window", 0.5]],
+      loot: [[0.94, 0.5]],
+      doors: [back("ingreso")]
+    },
+    servidores: {
+      ...LABF, w: 1300, h: 760,
+      name: "SERVIDORES Y CONTROL", lore: "LA IA DEL COMPLEJO SIGUE ESCUCHANDO",
+      layout: [
+        ["rack_i", 0.06, 0.2], ["rack_i", 0.16, 0.2], ["rack_i", 0.26, 0.2], ["rack_i", 0.74, 0.2],
+        ["rack_i", 0.84, 0.2], ["rack_i", 0.94, 0.2], ["terminal", 0.5, 0.45], ["desk", 0.5, 0.75]
+      ],
+      deco: [],
+      loot: [[0.06, 0.85]],
+      doors: [
+        back("investigacion"),
+        up(0.5, "subterraneo", "NIVEL -1", {
+          need: "card_lazaro", tint: 0x30e0ff, lock: "NIVEL RESTRINGIDO\nREQUIERE TARJETA DE LÁZARO-3"
+        })
+      ]
+    },
+    subterraneo: {
+      ...LABF, w: 1400, h: 800,
+      name: "NIVEL SUBTERRÁNEO", lore: "AQUÍ SE GUARDABAN LOS ARCHIVOS QUE NO DEBÍAN EXISTIR",
+      layout: [
+        ["rack_i", 0.06, 0.4], ["rack_i", 0.94, 0.4], ["capsule_i", 0.3, 0.14], ["capsule_i", 0.5, 0.14],
+        ["capsule_i", 0.7, 0.14], ["terminal", 0.5, 0.6], ["generator", 0.15, 0.8]
+      ],
+      deco: [],
+      loot: [[0.5, 0.88]],
+      doors: [back("servidores")]
+    }
+  }
+};
+
+// ---------- Arkadia: antesala (2 chips) ----------
+const ANTESALA = {
+  start: "control",
+  rooms: {
+    control: {
+      ...MIL, w: 1100, h: 740,
+      name: "PUESTO DE CONTROL", lore: "NADIE PASA A ARKADIA SIN SER REGISTRADO",
+      layout: [
+        ["desk", 0.5, 0.45], ["terminal", 0.2, 0.12], ["terminal", 0.8, 0.12], ["locker", 0.94, 0.15],
+        ["bench", 0.15, 0.85]
+      ],
+      deco: [["int_poster", 0.5]],
+      loot: [[0.08, 0.6]],
+      doors: [EXIT, up(0.5, "archivo", "ARCHIVO")]
+    },
+    archivo: {
+      ...NEX, w: 1000, h: 700,
+      name: "ARCHIVO DE ARKADIA", lore: "LA LISTA DE EVACUADOS NO INCLUYE A NINGÚN NIÑO",
+      layout: [
+        ["cabinet", 0.1, 0.12], ["cabinet", 0.2, 0.12], ["cabinet", 0.3, 0.12], ["cabinet", 0.7, 0.12],
+        ["cabinet", 0.8, 0.12], ["cabinet", 0.9, 0.12], ["desk", 0.5, 0.6]
+      ],
+      deco: [],
+      loot: [[0.08, 0.85]],
+      doors: [back("control")]
+    }
+  }
+};
+
 // Cada tipo de edificio tiene una o varias versiones; el id del edificio elige cuál.
+// El mapa chico siempre usa la primera versión (la de siempre).
 const DEFS = {
   house: [legacy("house"), HOUSE_B, HOUSE_C, HOUSE_D],
   shop: [legacy("shop")],
@@ -300,7 +730,23 @@ const DEFS = {
   bunker: [legacy("bunker")],
   lab: [legacy("lab")],
   hospital: [HOSPITAL],
-  nexara: [NEXARA]
+  nexara: [NEXARA],
+  bank: [BANK],
+  barracks: [BARRACKS],
+  police: [POLICE],
+  gas: [GAS],
+  motel: [MOTEL],
+  church: [CHURCH],
+  milbase: [MILBASE],
+  cantina: [CANTINA],
+  dronesh: [DRONESH],
+  asamblea: [ASAMBLEA],
+  raid_hq: [RAID_HQ],
+  market: [MARKET],
+  cave: [CAVE_DEF],
+  bunker_raid: [BUNKER_RAID],
+  lazaro: [LAZARO],
+  antesala: [ANTESALA]
 };
 
 export class InteriorScene extends Phaser.Scene {
@@ -312,7 +758,6 @@ export class InteriorScene extends Phaser.Scene {
     this.info = data;
   }
 
-  // Si algo falla se ve el motivo en pantalla y se vuelve al mapa
   create() {
     try {
       this.build();
@@ -332,7 +777,7 @@ export class InteriorScene extends Phaser.Scene {
 
   build() {
     const kind = DEFS[this.info.kind] ? this.info.kind : "house";
-    const list = DEFS[kind];
+    const list = this.info.full ? DEFS[kind] : [DEFS[kind][0]];
     const def = list[(this.info.id || 0) % list.length];
     const roomId = this.info.room && def.rooms[this.info.room] ? this.info.room : def.start;
     const room = def.rooms[roomId];
@@ -359,7 +804,6 @@ export class InteriorScene extends Phaser.Scene {
     this.cameras.main.setBounds(0, 0, W, H);
     this.physics.world.setBounds(40, WALL + 6, W - 80, H - WALL - 36);
 
-    // Suelo y paredes
     this.add.tileSprite(W / 2, (WALL + H) / 2, W, H - WALL, room.floor)
       .setTint(room.ft).setDepth(-100);
     this.add.tileSprite(W / 2, WALL / 2, W, WALL, "int_wall")
@@ -372,7 +816,6 @@ export class InteriorScene extends Phaser.Scene {
       this.add.image(40 + fx * (W - 80), WALL / 2 + 10, key).setDepth(-90);
     }
 
-    // Puertas (la de salida, las de abajo y las de la pared del fondo)
     for (const d of room.doors) {
       const x = 40 + d.fx * (W - 80);
 
@@ -389,13 +832,15 @@ export class InteriorScene extends Phaser.Scene {
       }
     }
 
-    // Muebles alineados
     this.solids = this.physics.add.staticGroup();
     const floorH = H - WALL - 80;
     const at = (fx, fy) => ({ x: 40 + fx * (W - 80), y: WALL + 30 + fy * floorH });
 
     for (const [key, fx, fy] of room.layout) {
       const f = FURN[key];
+
+      if (!f) continue;
+
       const p = at(fx, fy);
       const img = this.add.image(p.x, p.y, key).setOrigin(0.5, 1);
 
@@ -426,7 +871,7 @@ export class InteriorScene extends Phaser.Scene {
       this.loot.push({ id, x: p.x, y: p.y, sprite });
     });
 
-    // Objetos clave (tarjetas) que se guardan como marcas, no como chips
+    // Objetos clave (tarjetas, llaves, palancas) que se guardan como marcas
     this.items = [];
 
     for (const it of room.items || []) {
@@ -458,7 +903,6 @@ export class InteriorScene extends Phaser.Scene {
     this.physics.add.collider(this.player, this.solids);
     this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
 
-    // Controles
     this.touch = new TouchControls(this);
     this.cursors = this.input.keyboard.createCursorKeys();
 
@@ -488,7 +932,6 @@ export class InteriorScene extends Phaser.Scene {
     this.hud.setText(`CHIPS ${this.from.coinCount}/${this.from.totalChips}`);
   }
 
-  // Mensaje corto en pantalla
   say(text) {
     if (performance.now() < this.sayUntil) return;
 
@@ -540,4 +983,77 @@ export class InteriorScene extends Phaser.Scene {
     const on = (...flags) => (flags.some(Boolean) ? 1 : 0);
 
     let dx = on(this.cursors.right.isDown, this.wasd.right.isDown, touch.right) -
-      on(this.cursors.left.isDown, this.was
+      on(this.cursors.left.isDown, this.wasd.left.isDown, touch.left);
+    let dy = on(this.cursors.down.isDown, this.wasd.down.isDown, touch.down) -
+      on(this.cursors.up.isDown, this.wasd.up.isDown, touch.up);
+
+    const len = Math.hypot(dx, dy);
+    const moving = len > 0;
+
+    if (moving) {
+      dx /= len;
+      dy /= len;
+      this.moveTime += delta;
+    } else {
+      this.moveTime = 0;
+    }
+
+    const running = moving && (this.shiftKey.isDown || this.moveTime > RUN_AFTER);
+    const speed = running ? RUN_SPEED : SPEED;
+
+    body.setVelocity(dx * speed, dy * speed);
+
+    if (moving) {
+      if (Math.abs(dx) >= Math.abs(dy)) this.facing = dx < 0 ? "left" : "right";
+      else this.facing = dy < 0 ? "up" : "down";
+    }
+
+    this.player.anims.play(`hero_${this.facing}_${moving ? (running ? "run" : "walk") : "idle"}`, true);
+
+    const fx = this.player.x;
+    const fy = body.bottom;
+
+    this.player.setDepth(fy);
+    this.shadow.setPosition(fx, fy - 4).setDepth(fy - 1);
+
+    for (const c of this.loot) {
+      if (c.taken) continue;
+
+      if (Math.abs(c.x - fx) < 50 && Math.abs(c.y - fy) < 50) {
+        c.taken = true;
+        c.sprite.destroy();
+        this.from.takeLoot(c.id);
+        this.updateHud();
+      }
+    }
+
+    for (const it of this.items) {
+      if (it.taken) continue;
+
+      if (Math.abs(it.x - fx) < 50 && Math.abs(it.y - fy) < 50) {
+        it.taken = true;
+        it.sprite.destroy();
+        this.flags.add(it.id);
+        this.say(it.msg || "OBJETO OBTENIDO");
+      }
+    }
+
+    if (performance.now() > this.exitLockUntil) {
+      const { W, H } = this.size;
+
+      for (const d of this.room.doors) {
+        const x = 40 + d.fx * (W - 80);
+
+        if (d.side === "bottom") {
+          if (fy > H - 58 && Math.abs(fx - x) < 90) {
+            this.useDoor(d);
+            break;
+          }
+        } else if (fy < WALL + 56 && Math.abs(fx - x) < 70) {
+          this.useDoor(d);
+          break;
+        }
+      }
+    }
+  }
+        }
