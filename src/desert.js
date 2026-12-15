@@ -42,6 +42,7 @@ export class DesertScene extends Phaser.Scene {
     this.finished = false;
     this.coinCount = 0;
     this.collected = new Set();
+    this.flags = new Set();
     this.currentZone = -1;
     this.activeCheckpoint = -1;
     this.hurtUntil = 0;
@@ -73,6 +74,7 @@ export class DesertScene extends Phaser.Scene {
     this.buildGround();
     this.buildRoad();
     this.buildDecor();
+    this.buildGates();
     this.buildPools();
     this.buildCoins();
     this.buildCheckpoints();
@@ -147,7 +149,8 @@ export class DesertScene extends Phaser.Scene {
       from: this.scene.key,
       kind: b.kind,
       id: b.id,
-      loot: b.loot
+      loot: b.loot,
+      full: !!this.cfg.full
     });
     this.scene.pause();
   }
@@ -249,6 +252,51 @@ export class DesertScene extends Phaser.Scene {
     }
   }
 
+  // Compuertas que se abren con una marca (por ejemplo, la del cuartel del desierto)
+  buildGates() {
+    this.gates = [];
+
+    for (const g of this.world.gates || []) {
+      const block = this.obstacles.create(g.x, g.y - g.h / 2, "px", null, false);
+      block.setVisible(false);
+      block.setDisplaySize(g.w, g.h);
+      block.refreshBody();
+
+      const gfx = this.add.graphics().setDepth(g.y);
+      gfx.fillStyle(0x23272e, 1);
+      gfx.fillRect(g.x - g.w / 2, g.y - g.h - 60, g.w, g.h + 60);
+      gfx.fillStyle(0x4a4f57, 1);
+      gfx.fillRect(g.x - g.w / 2, g.y - g.h - 60, g.w, 8);
+
+      for (let x = g.x - g.w / 2 + 10; x < g.x + g.w / 2 - 30; x += 50) {
+        gfx.fillStyle(0xc8a83a, 1);
+        gfx.fillRect(x, g.y - g.h - 40, 24, 16);
+        gfx.fillStyle(0x15151a, 1);
+        gfx.fillRect(x + 24, g.y - g.h - 40, 24, 16);
+      }
+
+      gfx.fillStyle(0xd63b3b, 1);
+      gfx.fillCircle(g.x, g.y - g.h - 76, 8);
+
+      const label = neonText(this, g.x, g.y - g.h - 106, "COMPUERTA SELLADA", 12)
+        .setDepth(g.y + 1);
+
+      this.gates.push({ ...g, block, gfx, label, open: false });
+    }
+  }
+
+  updateGates() {
+    for (const g of this.gates) {
+      if (g.open || !this.flags.has(g.flag)) continue;
+
+      g.open = true;
+      this.obstacles.remove(g.block, true, true);
+      g.gfx.destroy();
+      g.label.destroy();
+      this.showBanner("LA COMPUERTA DEL CAÑÓN SE ABRIÓ", 18, 150, 2200);
+    }
+  }
+
   buildStreaming() {
     this.chunks = new Map();
     this.chunkSig = "";
@@ -327,6 +375,7 @@ export class DesertScene extends Phaser.Scene {
     }
   }
 
+  // ===== FIN DE LA MITAD 1: la clase sigue abierta, pega la mitad 2 aquí debajo =====
   buildPools() {
     this.pools = this.world.pools;
 
@@ -557,6 +606,7 @@ export class DesertScene extends Phaser.Scene {
       map: this.scene.key,
       checkpoint: this.activeCheckpoint,
       coins: Array.from(this.collected),
+      flags: Array.from(this.flags),
       hood: this.hood,
       mask: this.mask
     };
@@ -578,6 +628,9 @@ export class DesertScene extends Phaser.Scene {
     }
 
     this.coinCount = this.collected.size;
+
+    // Tarjetas, llaves y palancas que ya tenías
+    this.flags = new Set(save.flags || []);
 
     if (typeof save.checkpoint === "number" && save.checkpoint >= 0) {
       for (let i = 0; i <= save.checkpoint; i++) this.activate(i, false);
@@ -734,6 +787,7 @@ export class DesertScene extends Phaser.Scene {
     this.handleMenuInput();
     this.movePlayer(time, delta);
     this.updateChunks();
+    this.updateGates();
 
     const body = this.player.body;
     const fx = this.player.x;
@@ -772,7 +826,8 @@ export class DesertScene extends Phaser.Scene {
       if (dx * dx + dy * dy < 2800) this.takeCoin(c);
     }
 
-    this.checkpoints.forEach((cp, i) => {      if (!cp.active && Math.hypot(cp.x - fx, cp.y - fy) < 90) {
+    this.checkpoints.forEach((cp, i) => {
+      if (!cp.active && Math.hypot(cp.x - fx, cp.y - fy) < 90) {
         this.activate(i);
       }
     });
@@ -796,5 +851,4 @@ export class DesertScene extends Phaser.Scene {
     const m = this.mini;
     this.dot.setPosition(m.mx + fx * m.k, m.my + fy * m.k);
   }
-      }
-   
+                 }
