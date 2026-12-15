@@ -1,5 +1,5 @@
 // Generador del mundo (no usa Phaser): devuelve datos puros para el mapa.
-// Ciudad ordenada en cuadras, con edificios a escala y puertas que se pueden cruzar.
+// Con full = true (solo el mapa grande) se añade todo el contenido ampliado.
 
 export const ZONE_NAMES = [
   "METRÓPOLIS CAÍDA",
@@ -20,6 +20,16 @@ export const SOLID = {
   decon: [92, 32], gate: [430, 70]
 };
 
+// Chips totales de cada tipo de edificio (suma de todas sus salas).
+// Tiene que coincidir con los chips definidos en interior.js
+export const LOOT_BY_KIND = {
+  house: 3, shop: 3, workshop: 3, office: 3, metro: 3, bunker: 3, lab: 3,
+  hospital: 4, nexara: 7, bank: 3, barracks: 3, police: 3,
+  gas: 2, motel: 2, church: 2, milbase: 5,
+  cantina: 2, dronesh: 2, asamblea: 2, raid_hq: 3, market: 3, cave: 2, bunker_raid: 3,
+  lazaro: 6, antesala: 2
+};
+
 // Escala de objetos para que se vean a tamaño del personaje
 const SC = {
   car_burned: 2.2, streetlight: 2.2, tent: 1.8, crate: 1.6, barrel: 1.6, container: 1.5,
@@ -37,10 +47,35 @@ const BLD = {
   hospital: { key: "b_hospital", w: 800, kind: "hospital" },
   office_a: { key: "b_office_a", w: 560, kind: "office" },
   office_b: { key: "b_office_b", w: 520, kind: "office" },
+  nexara: { key: "b_office_a", w: 560, kind: "nexara" },
   metro: { key: "b_metro", w: 520, kind: "metro" },
   bunker: { key: "b_bunker", w: 420, kind: "bunker" },
   lab: { key: "b_lab", w: 700, kind: "lab" },
-  billboard: { key: "b_billboard", w: 300, kind: null }
+  billboard: { key: "b_billboard", w: 300, kind: null },
+
+  // Ciudad ampliada
+  bank: { key: "b_bank", w: 480, kind: "bank" },
+  barracks: { key: "b_barracks", w: 560, kind: "barracks" },
+  police: { key: "b_police", w: 420, kind: "police" },
+
+  // Desierto
+  gas: { key: "b_gas", w: 420, kind: "gas" },
+  motel: { key: "b_motel", w: 480, kind: "motel" },
+  church: { key: "b_church", w: 380, kind: "church" },
+  milbase: { key: "b_milbase", w: 700, kind: "milbase" },
+
+  // Cañón
+  cantina: { key: "b_cantina", w: 360, kind: "cantina" },
+  dronesh: { key: "b_dronesh", w: 480, kind: "dronesh" },
+  asamblea: { key: "b_asamblea", w: 360, kind: "asamblea" },
+  raid_hq: { key: "b_raid_hq", w: 560, kind: "raid_hq" },
+  market: { key: "b_market", w: 420, kind: "market" },
+  cave: { key: "b_cave", w: 360, kind: "cave" },
+  bunker_raid: { key: "b_bunker", w: 420, kind: "bunker_raid" },
+
+  // Ruinas y Arkadia
+  lazaro: { key: "b_lab", w: 700, kind: "lazaro" },
+  control: { key: "b_control", w: 460, kind: "antesala" }
 };
 
 const TPL = {
@@ -48,12 +83,15 @@ const TPL = {
   residencial: ["house_a", "house_b", "house_a"],
   comercial: ["shop", "workshop", "pharmacy"],
   hospital: ["hospital", "pharmacy"],
-  centro: ["office_a", "office_b"]
+  centro: ["office_a", "office_b"],
+  centro2: ["nexara", "office_b"],
+  militar: ["barracks", "police"],
+  financiero: ["bank", "office_b"]
 };
 
-// Orden de las cuadras: fila sur (cerca del inicio) y luego la fila norte
+// Orden de las cuadras. El mapa chico solo usa las dos primeras.
 const ORDER = ["plaza", "residencial", "comercial", "residencial",
-  "comercial", "hospital", "centro", "centro"];
+  "militar", "hospital", "financiero", "centro2"];
 
 // Camino principal después de la ciudad, en fracciones del mundo
 const REST = [
@@ -64,10 +102,10 @@ const REST = [
   [0.92, 0.12], [0.95, 0.08]
 ];
 
-const AW = 340; // ancho de las avenidas
-const SW = 40; // ancho de las aceras
-const CITY_FRAC = 0.5; // ancho de la ciudad respecto al mundo
-const FINAL_FRAC = 0.62; // donde empieza la zona final
+const AW = 340;
+const SW = 40;
+const CITY_FRAC = 0.5;
+const FINAL_FRAC = 0.62;
 
 export function makeRng(seed) {
   let s = seed | 0;
@@ -125,7 +163,7 @@ const DENSITY = [
 
 const POOLS = [2, 6, 8, 10, 8];
 
-export function generateWorld({ w, h, seed = 7 }) {
+export function generateWorld({ w, h, seed = 7, full = false }) {
   const rand = makeRng(seed);
   const range = (a, b) => a + rand() * (b - a);
 
@@ -178,7 +216,6 @@ export function generateWorld({ w, h, seed = 7 }) {
     total += l;
   }
 
-  // Punto del camino a una fracción de su largo
   const at = f => {
     let d = Math.max(0, Math.min(1, f)) * total;
 
@@ -299,10 +336,12 @@ export function generateWorld({ w, h, seed = 7 }) {
     decor.push({ key: b.key, x, y: y + 14, flip: false, scale: 1 });
 
     if (b.kind) {
+      const loot = LOOT_BY_KIND[b.kind] || 3;
+
       wallRect(left, y - D, x - GAP, y);
       wallRect(x + GAP, y - D, right, y);
-      buildings.push({ id: buildings.length, kind: b.kind, name, x, y, w: b.w, loot: 3 });
-      lootTotal += 3;
+      buildings.push({ id: buildings.length, kind: b.kind, name, x, y, w: b.w, loot });
+      lootTotal += loot;
     } else {
       wallRect(left, y - D, right, y);
     }
@@ -330,16 +369,17 @@ export function generateWorld({ w, h, seed = 7 }) {
   };
 
   // ---------- Cordilleras entre filas, con pasos ----------
-  const ridge = (y, x0, x1) => {
+  // gaps = false: sin pasos periódicos, solo el del camino (mapa grande)
+  const ridge = (y, x0, x1, gaps = true) => {
     for (let x = x0; x <= x1; x += 86) {
       const yy = y + range(-14, 14);
       if (distRoad(x, yy) < 280) continue;
-      if (x % 1800 < 320) continue;
+      if (gaps && x % 1800 < 320) continue;
       addDecor("rock_l", x, yy, true);
     }
   };
 
-  ridge(h * (2 / 3), 40, w - 40);
+  ridge(h * (2 / 3), full ? 0 : 40, full ? w : w - 40, !full);
   ridge(h / 3, 40, w - 40);
 
   for (const fx of [0.4, 0.55, 0.75]) {
@@ -365,7 +405,6 @@ export function generateWorld({ w, h, seed = 7 }) {
 
       placeRow(tpl, bx0, bx1, by1);
 
-      // Paredes invisibles: el interior de la cuadra no se camina
       wallRect(bx0 - SW, by0 - SW, bx1 + SW, by0);
       wallRect(bx0 - SW, by0, bx0, by1);
       wallRect(bx1, by0, bx1 + SW, by1);
@@ -404,7 +443,7 @@ export function generateWorld({ w, h, seed = 7 }) {
     }
   }
 
-  // ---------- Barrio: casas, tienda y taller a lo largo del camino ----------
+    // ---------- Barrio: casas, tienda y taller a lo largo del camino ----------
   const bA = seg(1, 0, 0);
   const bB = seg(2, 0, 0);
   const barrioY = bA.y - 280;
@@ -420,6 +459,266 @@ export function generateWorld({ w, h, seed = 7 }) {
   }
 
   addBuilding("billboard", bA.x - 320, barrioY);
+
+  // ---------- Contenido ampliado (solo mapa grande) ----------
+  const extraPools = [];
+  const extraCoins = [];
+  const gates = [];
+
+  const put = (key, p, solid = false) => {
+    if (!nearSpecial(p.x, p.y, 120)) addDecor(key, p.x, p.y, solid);
+  };
+
+  // Cerca recta: colisión fina invisible y postes visibles
+  const fenceLine = (x0, y0f, x1, y1f) => {
+    if (Math.abs(y1f - y0f) < 1) wallRect(x0, y0f - 10, x1, y0f + 10);
+    else wallRect(x0 - 10, y0f, x0 + 10, y1f);
+
+    const len = Math.hypot(x1 - x0, y1f - y0f);
+
+    for (let d = 0; d <= len; d += 100) {
+      const t = d / len;
+      addDecor("post", x0 + (x1 - x0) * t, y0f + (y1f - y0f) * t, false);
+    }
+  };
+
+  if (full) {
+    // ----- Desierto: compuerta del cañón (se abre desde el cuartel) -----
+    {
+      const a = path[cityPts.length + 4];
+      const b = path[cityPts.length + 5];
+      const tg = (a.y - h * (2 / 3)) / (a.y - b.y);
+      const gp = seg(4, tg, 0);
+
+      gates.push({ id: "mil", flag: "mil_open", x: gp.x, y: gp.y, w: 430, h: 70 });
+      addDecor("wall", gp.x - 250, gp.y, true);
+      addDecor("wall", gp.x + 250, gp.y, true);
+
+      // Ningún punto de control puede quedar pegado a la compuerta
+      for (const cp of checkpoints) {
+        if (Math.hypot(cp.x - gp.x, cp.y - gp.y) < 260) cp.y = gp.y + 260;
+      }
+    }
+
+    // ----- Desierto: caravana de autos destruidos -----
+    for (let k = 0; k < 10; k++) {
+      const side = k % 2 ? 1 : -1;
+
+      put("car_burned", seg(2, 0.06 + k * 0.09, side * (210 + (k % 3) * 20)), true);
+      if (k % 3 === 0) put("crate", seg(2, 0.1 + k * 0.09, side * 330), false);
+    }
+
+    for (const off of [-250, -320, 250, 320]) put("wall", seg(3, 0.03, off), true);
+    put("barrel", seg(3, 0.03, -190), false);
+    put("barrel", seg(3, 0.03, 190), false);
+    put("wreck", seg(2, 0.97, 260), true);
+
+    // ----- Desierto: cuartel militar destruido (obligatorio) -----
+    const mb = seg(3, 0.35, -330);
+    addBuilding("milbase", mb.x, mb.y);
+
+    for (let k = 0; k < 6; k++) {
+      put("scorch", { x: mb.x + range(-420, 420), y: mb.y + range(40, 260) }, false);
+    }
+
+    for (let k = 0; k < 4; k++) {
+      put(k % 2 ? "wall" : "column", { x: mb.x + (k - 1.5) * 220, y: mb.y + 170 }, true);
+    }
+
+    put("drone_wreck", { x: mb.x - 520, y: mb.y + 60 }, false);
+    put("drone_wreck", { x: mb.x + 540, y: mb.y + 90 }, false);
+
+    // ----- Desierto: pueblo fantasma opcional -----
+    const px0 = seg(1, 0.1, 0).x;
+    const px1 = seg(1, 0.9, 0).x;
+    const pY = seg(1, 0.5, 0).y + 700;
+
+    placeRow(["gas", "motel", "church"], px0, px1, pY);
+
+    for (let k = 0; k < 3; k++) {
+      put("streetlight", { x: px0 + 200 + k * 560, y: pY + 140 }, false);
+    }
+
+    // Autos entre las puertas, para no tapar las entradas
+    put("car_burned", { x: px0 + 588, y: pY + 200 }, true);
+    put("car_burned", { x: px0 + 1180, y: pY + 200 }, true);
+
+    // ----- Desierto: gran dron caído y cristales con chips -----
+    const gi = seg(2, 0.5, -900);
+    decor.push({ key: "drone_wreck", x: gi.x, y: gi.y, flip: false, scale: 4.5 });
+
+    const nook = p => {
+      put("crystal_a", p, true);
+      put("crystal_b", { x: p.x + 70, y: p.y + 24 }, true);
+      put("crystal_b", { x: p.x - 70, y: p.y + 24 }, true);
+
+      for (let i = -1; i <= 1; i++) extraCoins.push({ x: p.x + i * 46, y: p.y + 60 });
+    };
+
+    nook(seg(3, 0.8, 700));
+    nook(seg(2, 0.5, 1100));
+    nook(seg(4, 0.3, 600));
+
+    // ----- Cañón: campo de misiles saqueado -----
+    for (let k = 0; k < 10; k++) {
+      const s = k < 5 ? 5 : 6;
+      put("missile", seg(s, 0.12 + (k % 5) * 0.19, (k % 2 ? 1 : -1) * (430 + (k % 3) * 90)), true);
+    }
+
+    put("container", seg(5, 0.5, 700), true);
+    put("container", seg(5, 0.5, -760), true);
+    put("container", seg(6, 0.4, 640), true);
+
+    for (let k = 0; k < 8; k++) {
+      put(k % 2 ? "crate" : "barrel", seg(5 + (k % 2), 0.1 + k * 0.1, (k % 2 ? -1 : 1) * (520 + k * 20)), false);
+    }
+
+    for (let k = 0; k < 6; k++) {
+      put("scorch", seg(5 + (k % 2), 0.2 + k * 0.13, (k % 2 ? 1 : -1) * 300), false);
+    }
+
+    // ----- Cañón: puente roto y atajo peligroso -----
+    const cm = seg(11, 0.5, 0);
+    const gapA = cm.y;
+    const gapB = cm.y + 950;
+    const yFrom = h / 3 + 60;
+    const yTo = (h * 2) / 3 - 60;
+    let spanStart = null;
+
+    const closeSpan = yEnd => {
+      if (spanStart === null) return;
+
+      wallRect(cm.x - 50, spanStart, cm.x + 50, yEnd);
+
+      for (let y = spanStart; y <= yEnd; y += 70) {
+        addDecor("rock_l", cm.x + range(-10, 10), y + 20, false);
+      }
+
+      spanStart = null;
+    };
+
+    for (let y = yFrom; y <= yTo; y += 40) {
+      const open = Math.abs(y - gapA) < 230 || Math.abs(y - gapB) < 150;
+
+      if (open) closeSpan(y);
+      else if (spanStart === null) spanStart = y;
+    }
+
+    closeSpan(yTo);
+
+    // El puente caído sella el paso del camino
+    wallRect(cm.x - 60, gapA - 230, cm.x + 60, gapA + 230);
+
+    for (let k = -1; k <= 1; k++) addDecor("car_burned", cm.x, gapA + k * 110, false);
+
+    addDecor("wall", cm.x - 40, gapA - 190, false);
+    addDecor("wall", cm.x + 40, gapA + 190, false);
+
+    // Charcos tóxicos a los lados del atajo
+    extraPools.push({ x: cm.x - 260, y: gapB - 90, rx: 90, ry: 60 });
+    extraPools.push({ x: cm.x + 260, y: gapB + 90, rx: 90, ry: 60 });
+
+    // ----- Cañón: ciudad de supervivientes hecha de chatarra -----
+    const sx0 = seg(8, 0.9, 0).x;
+    const sx1 = seg(8, 0.1, 0).x;
+    const sy = seg(8, 0.1, 0).y - 320;
+
+    placeRow(["cantina", "dronesh", "asamblea"], sx0, sx1, sy);
+
+    const scrap = ["crate", "barrel", "container", "wreck", "campfire", "car_burned"];
+
+    for (let k = 0; k < 16; k++) {
+      addDecor(scrap[k % 6], range(sx0 - 80, sx1 + 80), sy + range(60, 330), false);
+    }
+
+    for (let x = sx0 + 80; x < sx1; x += 320) put("streetlight", { x, y: sy + 120 }, false);
+
+    // ----- Cañón: bando de saqueadores y mercado exótico -----
+    const rx0 = w * 0.8125;
+    const rx1 = w * 0.913;
+    const rY = h * 0.4306;
+
+    placeRow(["raid_hq", "market"], rx0, rx1, rY);
+    put("tower", { x: rx0 - 60, y: rY + 20 }, true);
+    put("tower", { x: rx1 + 60, y: rY + 20 }, true);
+
+    const loot = ["crate", "barrel", "container", "wreck"];
+
+    for (let k = 0; k < 10; k++) {
+      put(loot[k % 4], { x: range(rx0 - 50, rx1 + 50), y: rY + range(80, 320) }, false);
+    }
+
+    // ----- Cañón: cuevas refugio -----
+    const c1 = seg(12, 0.4, 0);
+    const c2 = seg(10, 0.5, 0);
+
+    addBuilding("cave", c1.x - 520, c1.y + 120);
+    addBuilding("cave", c2.x, c2.y + 430);
+
+    // ----- Cañón: cementerio de drones -----
+    for (let k = 0; k < 16; k++) {
+      const p = seg(12, (k + 1) / 17, (k % 2 ? 1 : -1) * (300 + (k % 4) * 60));
+      const key = k % 3 === 0 ? "wreck" : "drone_wreck";
+
+      put(key, p, key === "wreck");
+    }
+
+    for (let k = 0; k < 4; k++) put("antenna", seg(12, (k + 1) / 5, (k % 2 ? 1 : -1) * 520), true);
+
+    // ----- Ruinas: cercas, torres y edificios caídos -----
+    const fx0 = w * 0.35;
+    const fx1 = w * 0.56;
+    const fy0 = h * 0.07;
+    const fy1 = h * 0.23;
+
+    const yAt = x => {
+      for (let i = cityPts.length + 13; i < path.length - 1; i++) {
+        const a = path[i];
+        const b = path[i + 1];
+
+        if (a.x !== b.x && (a.x - x) * (b.x - x) <= 0) {
+          return a.y + (b.y - a.y) * ((x - a.x) / (b.x - a.x));
+        }
+      }
+
+      return (fy0 + fy1) / 2;
+    };
+
+    const gwY = yAt(fx0);
+    const geY = yAt(fx1);
+
+    fenceLine(fx0, fy0, fx1, fy0);
+    fenceLine(fx0, fy1, fx1, fy1);
+    fenceLine(fx0, fy0, fx0, gwY - 260);
+    fenceLine(fx0, gwY + 260, fx0, fy1);
+    fenceLine(fx1, fy0, fx1, geY - 260);
+    fenceLine(fx1, geY + 260, fx1, fy1);
+
+    for (const [x, y] of [[fx0, fy0], [fx1, fy0], [fx0, fy1], [fx1, fy1]]) {
+      addDecor("tower", x, y, true);
+    }
+
+    const cluster = (cx, cy) => {
+      const keys = ["wall", "column", "wall_shadow", "wall", "column", "wreck", "debris"];
+
+      for (const key of keys) {
+        const p = { x: cx + range(-230, 230), y: cy + range(-130, 130) };
+
+        if (distRoad(p.x, p.y) < 320) continue;
+
+        if (key === "debris") addDecor(key, p.x, p.y, false);
+        else if (isFree(p.x, p.y)) addDecor(key, p.x, p.y, true);
+      }
+    };
+
+    for (const [fx, fy] of [[0.38, 0.09], [0.4, 0.2], [0.52, 0.1], [0.545, 0.215], [0.36, 0.2], [0.46, 0.215]]) {
+      cluster(w * fx, h * fy);
+    }
+
+    // ----- Arkadia: puesto de control antes de la puerta -----
+    const ca = seg(19, 0.5, 0);
+    addBuilding("control", ca.x, ca.y - 350);
+  }
 
   // ---------- Objetos por zona ----------
   for (let z = 0; z < 5; z++) {
@@ -473,11 +772,11 @@ export function generateWorld({ w, h, seed = 7 }) {
   place("missile", seg(10, 0.7, -560));
 
   const pb = seg(7, 0.5, 0);
-  addBuilding("bunker", pb.x, pb.y - 240);
+  addBuilding(full ? "bunker_raid" : "bunker", pb.x, pb.y - 240);
 
-  // Ruinas del Complejo: laboratorio con cápsulas y generador
+  // Ruinas del Complejo: laboratorio y generador
   const pl = seg(16, 0.5, 0);
-  addBuilding("lab", pl.x, pl.y - 270);
+  addBuilding(full ? "lazaro" : "lab", pl.x, pl.y - 270);
   place("generator", seg(16, 0.85, 330));
 
   // Puertas de Arkadia: pilares de neón, cabinas y la puerta
@@ -517,6 +816,8 @@ export function generateWorld({ w, h, seed = 7 }) {
       }
     }
   }
+
+  pools.push(...extraPools);
 
   // ---------- Chips de datos ----------
   const coins = [];
@@ -558,9 +859,11 @@ export function generateWorld({ w, h, seed = 7 }) {
     }
   }
 
+  coins.push(...extraCoins);
+
   return {
     w, h, path, roadFrom, start, goal, checkpoints, obstacles, decor, coins, pools,
-    avenues, blocks, buildings, lootTotal, xs, ys, cityW, distRoad
+    avenues, blocks, buildings, lootTotal, xs, ys, cityW, distRoad, gates
   };
 }
 
@@ -614,4 +917,4 @@ export function reachable(world, step = 32, half = 14) {
   }
 
   return false;
-    }
+                                    }
