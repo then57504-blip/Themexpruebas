@@ -181,6 +181,16 @@ function damage(c, L, top, bw, hgt, r, n) {
   }
 }
 
+// ---- Auxiliares nuevos para las fachadas ampliadas ----
+
+// Columna con base y capitel
+function pillar(c, x, top, base, col) {
+  R(c, x - 14, top, 28, base - top, col);
+  R(c, x - 20, top, 40, 10, "#d8d2c0");
+  R(c, x - 20, base - 10, 40, 10, "#d8d2c0");
+  R(c, x - 14, top + 10, 5, base - top
+
+    
 function building(c, W, H, o) {
   const r = makeRng(o.seed);
   const L = 20;
@@ -202,11 +212,11 @@ function building(c, W, H, o) {
 
     pts.push([L + bw, base]);
     P(c, pts, o.color);
-  } else {
+  } else if (t !== "cave") {
     R(c, L, top, bw, o.wall, o.color);
   }
 
-  shade(c, L, top, bw, o.wall);
+  if (t !== "cave") shade(c, L, top, bw, o.wall);
 
   // ---- Techo ----
   if (t === "house" && o.gable) {
@@ -214,7 +224,7 @@ function building(c, W, H, o) {
     P(c, [[cx, top - 104], [L + bw + 16, top], [cx, top]], "rgba(0,0,0,0.25)");
     R(c, L + bw - 100, top - 92, 36, 70, "#5a4a3c");
     P(c, [[cx - 50, top - 40], [cx - 10, top - 70], [cx + 20, top - 30], [cx - 20, top - 10]], "#0a0a0c");
-  } else if (t !== "office") {
+  } else if (t !== "office" && t !== "cave" && t !== "bank") {
     R(c, L - 8, top - 16, bw + 16, 16, o.trim);
   }
 
@@ -316,11 +326,14 @@ function building(c, W, H, o) {
     T(c, "METRO", cx, top + 51, 42, "#30e0ff", 230, "#30e0ff");
     R(c, cx - 90, base - 214, 180, 14, o.trim);
   } else if (t === "bunker") {
+    // Sirve también para cuarteles, comisaría, saqueadores y puesto de control
     R(c, L + 40, top + 56, 90, 16, "#05070a");
     R(c, L + bw - 130, top + 56, 90, 16, "#05070a");
     door(c, cx, base, o.trim);
-    R(c, cx - 100, top + 14, 200, 34, "#3a3d28");
-    T(c, "PUESTO 9", cx, top + 31, 24, "#d8d2b0", 180);
+
+    const sw = Math.min(bw - 80, 260);
+    R(c, cx - sw / 2, top + 14, sw, 34, o.sign || "#3a3d28");
+    T(c, o.text || "PUESTO 9", cx, top + 31, 24, "#d8d2b0", sw - 20);
 
     for (let x = L - 6; x < L + bw; x += 38) {
       if (Math.abs(x + 19 - cx) < 90) continue;
@@ -334,7 +347,7 @@ function building(c, W, H, o) {
     }
 
     R(c, L + bw - 40, top - 70, 5, 70, "#4a4f57");
-    R(c, L + bw - 35, top - 70, 30, 18, "#c83a2a");
+    R(c, L + bw - 35, top - 70, 30, 18, o.flag || "#c83a2a");
   } else if (t === "lab") {
     for (let x = L + 70; x < L + bw; x += 70) R(c, x, top, 3, o.wall, "rgba(0,0,0,0.25)");
 
@@ -342,84 +355,4 @@ function building(c, W, H, o) {
 
     for (let x = L + 40; x < L + bw - 40; x += 90) R(c, x, top + 108, 70, 44, "rgba(48,224,255,0.45)");
 
-    door(c, cx, base, o.trim);
-    R(c, cx - 160, top + 20, 320, 54, "#10171e");
-    c.strokeStyle = "#30e0ff";
-    c.lineWidth = 3;
-    c.strokeRect(cx - 160, top + 20, 320, 54);
-    T(c, "LÁZARO-3", cx, top + 48, 36, "#30e0ff", 290, "#30e0ff");
-
-    c.fillStyle = "#8a949c";
-    c.beginPath();
-    c.ellipse(L + 120, top - 30, 60, 22, -0.4, 0, Math.PI * 2);
-    c.fill();
-    R(c, L + 116, top - 30, 8, 30, "#5a626a");
-  }
-
-  if (t !== "metro") damage(c, L, top, bw, o.wall, r, t === "office" ? 8 : 4);
-}
-
-function billboard(c, W, H) {
-  R(c, 90, 380, 12, 126, "#2a2d34");
-  R(c, 238, 380, 12, 126, "#2a2d34");
-  R(c, 60, 498, 220, 12, "#1c1d22");
-  c.fillStyle = "rgba(0,0,0,0.3)";
-  c.beginPath();
-  c.ellipse(170, 510, 130, 9, 0, 0, Math.PI * 2);
-  c.fill();
-
-  R(c, 20, 10, 300, 390, "#1a1d24");
-
-  const g = c.createLinearGradient(0, 20, 0, 390);
-  g.addColorStop(0, "#4a0e14");
-  g.addColorStop(1, "#12060a");
-  c.fillStyle = g;
-  c.fillRect(30, 20, 280, 370);
-
-  for (let y = 26; y < 390; y += 6) R(c, 30, y, 280, 1, "rgba(0,0,0,0.25)");
-
-  c.strokeStyle = "#e8c23a";
-  c.lineWidth = 3;
-  c.strokeRect(38, 28, 264, 354);
-
-  emblem(c, 170, 170, 1.45, "#e8c23a", "#7a1620");
-  R(c, 60, 306, 220, 3, "#e8c23a");
-  T(c, PARTY_NAME, 170, 346, 30, "#e8c23a", 240, "#e8c23a");
-
-  // Esquina rota y grietas
-  c.globalCompositeOperation = "destination-out";
-  P(c, [[250, 10], [322, 10], [322, 70]], "#000");
-  c.globalCompositeOperation = "source-over";
-  c.strokeStyle = "rgba(0,0,0,0.6)";
-  c.lineWidth = 3;
-  c.beginPath();
-  c.moveTo(60, 60);
-  c.lineTo(110, 120);
-  c.lineTo(90, 170);
-  c.moveTo(250, 250);
-  c.lineTo(210, 300);
-  c.stroke();
-}
-
-// Tamaño del lienzo = ancho del edificio + 40, alto + 24
-const SPECS = {
-  b_house_a: { bw: 380, bh: 330, wall: 226, type: "house", gable: true, color: "#b9a58a", trim: "#6b5a44", roof: "#6b3b2e", seed: 11 },
-  b_house_b: { bw: 380, bh: 330, wall: 300, type: "house", gable: false, color: "#8f9aa3", trim: "#4a4f57", roof: "#4a4f57", seed: 12 },
-  b_shop: { bw: 360, bh: 330, wall: 316, type: "shop", color: "#7d8a96", trim: "#3d4651", accent: "#c83a2a", text: "TIENDA", seed: 13 },
-  b_pharmacy: { bw: 360, bh: 330, wall: 316, type: "shop", color: "#9aa8a4", trim: "#3d5a52", accent: "#2f9a6a", text: "FARMACIA", seed: 14 },
-  b_workshop: { bw: 480, bh: 340, wall: 324, type: "workshop", color: "#8a7358", trim: "#4a3d2e", accent: "#e8a83a", text: "TALLER", seed: 15 },
-  b_hospital: { bw: 800, bh: 560, wall: 460, type: "hospital", color: "#cfd4d8", trim: "#7a848c", text: "HOSPITAL", seed: 16 },
-  b_office_a: { bw: 560, bh: 1000, wall: 990, type: "office", jag: 70, color: "#4c5560", trim: "#2a2f38", seed: 17 },
-  b_office_b: { bw: 520, bh: 900, wall: 890, type: "office", jag: 60, color: "#5a5650", trim: "#2a2f38", seed: 18 },
-  b_metro: { bw: 520, bh: 300, wall: 284, type: "metro", color: "#6a665f", trim: "#3d3a36", seed: 19 },
-  b_bunker: { bw: 420, bh: 260, wall: 200, type: "bunker", color: "#6a6a52", trim: "#3a3d28", seed: 20 },
-  b_lab: { bw: 700, bh: 420, wall: 404, type: "lab", color: "#4c5560", trim: "#2b333b", seed: 21 }
-};
-
-export function createCityTextures(scene) {
-  for (const [key, o] of Object.entries(SPECS)) {
-    cv(scene, key, o.bw + 40, o.bh + 24, (c, W, H) => building(c, W, H, o));
-  }
-
-  cv(scene, "b_billboard", 340, 520, billboard);
-                }
+    door(c, cx, base, o.tr
