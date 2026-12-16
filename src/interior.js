@@ -293,6 +293,7 @@ const NEXARA = {
   }
 };
 
+// ===== FIN DE LA MITAD 1: pega la mitad 2 justo debajo =====
 // ---------- Banco (3 chips) ----------
 const BANK = {
   start: "hall",
@@ -719,12 +720,30 @@ const ANTESALA = {
   }
 };
 
+// ---------- Taller de la ciudad: aquí se consigue la ganzúa (3 chips) ----------
+const TALLER = {
+  start: "main",
+  rooms: {
+    main: {
+      ...ROOMS.workshop,
+      name: "TALLER MECÁNICO",
+      lore: "UNA GANZÚA OLVIDADA SOBRE EL BANCO",
+      layout: LAYOUT.workshop,
+      deco: WALLDECO.workshop,
+      loot: LOOT.workshop,
+      items: [{ id: "ganzua", fx: 0.3, fy: 0.36, msg: "GANZÚA OBTENIDA\nPUEDES ABRIR PUERTAS COMUNES" }],
+      doors: [EXIT]
+    }
+  }
+};
+
 // Cada tipo de edificio tiene una o varias versiones; el id del edificio elige cuál.
 // El mapa chico siempre usa la primera versión (la de siempre).
 const DEFS = {
   house: [legacy("house"), HOUSE_B, HOUSE_C, HOUSE_D],
   shop: [legacy("shop")],
   workshop: [legacy("workshop")],
+  taller: [TALLER],
   office: [legacy("office")],
   metro: [legacy("metro")],
   bunker: [legacy("bunker")],
@@ -856,7 +875,7 @@ export class InteriorScene extends Phaser.Scene {
       }
     }
 
-    // Chips escondidos (el id de la sala principal no cambia, para no romper guardados)
+        // Chips escondidos (el id de la sala principal no cambia, para no romper guardados)
     this.loot = [];
 
     (room.loot || []).forEach(([fx, fy], k) => {
@@ -871,7 +890,7 @@ export class InteriorScene extends Phaser.Scene {
       this.loot.push({ id, x: p.x, y: p.y, sprite });
     });
 
-    // Objetos clave (tarjetas, llaves, palancas) que se guardan como marcas
+    // Objetos clave (tarjetas, llaves, ganzúa, palancas) que se guardan como marcas
     this.items = [];
 
     for (const it of room.items || []) {
@@ -1056,4 +1075,4 @@ export class InteriorScene extends Phaser.Scene {
       }
     }
   }
-        }
+}
