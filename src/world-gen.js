@@ -27,7 +27,15 @@ export const LOOT_BY_KIND = {
   hospital: 4, nexara: 7, bank: 3, barracks: 3, police: 3,
   gas: 2, motel: 2, church: 2, milbase: 5,
   cantina: 2, dronesh: 2, asamblea: 2, raid_hq: 3, market: 3, cave: 2, bunker_raid: 3,
-  lazaro: 6, antesala: 2
+  lazaro: 6, antesala: 2, taller: 3
+};
+
+// Nivel de cerradura de las puertas comunes (solo mapa grande).
+// Los tipos que no están aquí tienen la puerta siempre abierta.
+const PICK_LEVEL = {
+  house: 1, shop: 1, workshop: 1, office: 1, police: 1,
+  gas: 2, motel: 2, church: 2, milbase: 2,
+  cantina: 3, dronesh: 3
 };
 
 // Escala de objetos para que se vean a tamaño del personaje
@@ -44,6 +52,7 @@ const BLD = {
   shop: { key: "b_shop", w: 360, kind: "shop" },
   pharmacy: { key: "b_pharmacy", w: 360, kind: "shop" },
   workshop: { key: "b_workshop", w: 480, kind: "workshop" },
+  taller: { key: "b_workshop", w: 480, kind: "taller" },
   hospital: { key: "b_hospital", w: 800, kind: "hospital" },
   office_a: { key: "b_office_a", w: 560, kind: "office" },
   office_b: { key: "b_office_b", w: 520, kind: "office" },
@@ -81,7 +90,7 @@ const BLD = {
 const TPL = {
   plaza: ["billboard", "metro", "billboard"],
   residencial: ["house_a", "house_b", "house_a"],
-  comercial: ["shop", "workshop", "pharmacy"],
+  comercial: ["shop", "taller", "pharmacy"],
   hospital: ["hospital", "pharmacy"],
   centro: ["office_a", "office_b"],
   centro2: ["nexara", "office_b"],
@@ -340,7 +349,12 @@ export function generateWorld({ w, h, seed = 7, full = false }) {
 
       wallRect(left, y - D, x - GAP, y);
       wallRect(x + GAP, y - D, right, y);
-      buildings.push({ id: buildings.length, kind: b.kind, name, x, y, w: b.w, loot });
+
+      buildings.push({
+        id: buildings.length, kind: b.kind, name, x, y, w: b.w, loot,
+        lock: full && PICK_LEVEL[b.kind] ? { type: "pick", level: PICK_LEVEL[b.kind] } : null
+      });
+
       lootTotal += loot;
     } else {
       wallRect(left, y - D, right, y);
@@ -443,7 +457,8 @@ export function generateWorld({ w, h, seed = 7, full = false }) {
     }
   }
 
-    // ---------- Barrio: casas, tienda y taller a lo largo del camino ----------
+  // ===== FIN DE LA MITAD 1: pega la mitad 2 justo debajo, dentro de generateWorld =====
+  // ---------- Barrio: casas, tienda y taller a lo largo del camino ----------
   const bA = seg(1, 0, 0);
   const bB = seg(2, 0, 0);
   const barrioY = bA.y - 280;
@@ -917,4 +932,4 @@ export function reachable(world, step = 32, half = 14) {
   }
 
   return false;
-                                    }
+                                                                  }
