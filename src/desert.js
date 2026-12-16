@@ -7,6 +7,7 @@ import { createWorldTextures } from "./world-art.js";
 import { createStoryTextures } from "./story-art.js";
 import { createCityTextures } from "./city-art.js";
 import { InteriorScene } from "./interior.js";
+import { LockpickScene } from "./lockpick.js";
 
 const SPEED = 200;
 const RUN_SPEED = 290;
@@ -50,6 +51,7 @@ export class DesertScene extends Phaser.Scene {
     this.busyUntil = 0;
     this.moveTime = 0;
     this.doorLockUntil = 0;
+    this.pendingDoor = null;
     this.gradeColor = GRADE[0];
 
     this.world = generateWorld(this.cfg);
@@ -67,6 +69,10 @@ export class DesertScene extends Phaser.Scene {
 
     if (!this.scene.get("InteriorScene")) {
       this.scene.add("InteriorScene", InteriorScene);
+    }
+
+    if (!this.scene.get("LockpickScene")) {
+      this.scene.add("LockpickScene", LockpickScene);
     }
 
     this.buildInput();
@@ -120,11 +126,29 @@ export class DesertScene extends Phaser.Scene {
       this.events.off("resume", this.onResume);
     }
 
+    if (this.onLock) {
+      this.events.off("lockpick-result", this.onLock);
+    }
+
+    // El minijuego avisa con este evento justo antes de reanudar la escena
+    this.onLock = result => {
+      if (result && result.ok) this.flags.add("open_" + result.id);
+    };
+
     this.onResume = () => {
       this.ignoreEscUntil = performance.now() + 300;
       this.touchControls.rebuild();
+
+      if (this.pendingDoor !== null) {
+        if (this.flags.has("open_" + this.pendingDoor)) {
+          this.showBanner("PUERTA ABIERTA", 20, 150, 1800);
+        }
+
+        this.pendingDoor = null;
+      }
     };
 
+    this.events.on("lockpick-result", this.onLock);
     this.events.on("resume", this.onResume);
   }
 
@@ -136,7 +160,8 @@ export class DesertScene extends Phaser.Scene {
     this.scene.pause();
   }
 
-  enterBuilding(b) {
+  // Aparta al personaje de la puerta para que no vuelva a disparar la entrada
+  stepAwayFromDoor(b) {
     this.doorLockUntil = performance.now() + 1500;
     this.facing = "down";
     this.moveTime = 0;
@@ -144,6 +169,29 @@ export class DesertScene extends Phaser.Scene {
     this.player.setPosition(b.x, b.y + 70 - 54);
     this.playHero("idle");
     this.touchControls.reset();
+  }
+
+  enterBuilding(b) {
+    this.stepAwayFromDoor(b);
+
+    // Puerta común con cerradura: hace falta la ganzúa y el minijuego
+    if (b.lock && b.lock.type === "pick" && !this.flags.has("open_" + b.id)) {
+      if (!this.flags.has("ganzua")) {
+        this.showBanner("PUERTA CERRADA\nNECESITAS UNA GANZÚA\nBUSCA EN EL TALLER", 16, 150, 2600);
+        return;
+      }
+
+      this.pendingDoor = b.id;
+
+      this.scene.launch("LockpickScene", {
+        from: this.scene.key,
+        id: b.id,
+        level: b.lock.level,
+        seed: b.id * 7919 + 13
+      });
+      this.scene.pause();
+      return;
+    }
 
     this.scene.launch("InteriorScene", {
       from: this.scene.key,
@@ -375,7 +423,7 @@ export class DesertScene extends Phaser.Scene {
     }
   }
 
-  // ===== FIN DE LA MITAD 1: la clase sigue abierta, pega la mitad 2 aquí debajo =====
+  // ===== FIN DE LA MITAD 1: pega la mitad 2 justo debajo =====
   buildPools() {
     this.pools = this.world.pools;
 
@@ -851,4 +899,4 @@ export class DesertScene extends Phaser.Scene {
     const m = this.mini;
     this.dot.setPosition(m.mx + fx * m.k, m.my + fy * m.k);
   }
-                 }
+      }
